@@ -193,8 +193,8 @@ const save=()=>{LS.set('xt-state',S);LS.set('xt-roster',roster);if(typeof room!=
 const P=id=>S.players.find(p=>p.id===id);
 /* ---- Đồng bộ nhóm qua Supabase ----
    Điền 2 giá trị lấy từ Supabase: Project Settings → API. Để trống thì app chạy riêng trên từng máy. */
-const SUPABASE_URL='';
-const SUPABASE_ANON_KEY='';
+const SUPABASE_URL='https://grkrazvfhznnqtuuzbtm.supabase.co';
+const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdya3JhenZmaHpubnF0dXV6YnRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDk5NTcsImV4cCI6MjExMjk4NTk1N30.atiN4gyZ5pXB0zcqCaoSHJto6H89LegN9qMxahv0qQI';
 let joining=false,leaving=false,sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),online=new Set(),pending=null,members=[];
 function genKey(n=24){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(n));let s='';for(const x of r)s+=a[x%a.length];return s}
 function uuid(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
