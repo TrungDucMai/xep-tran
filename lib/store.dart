@@ -72,8 +72,8 @@ class AppController extends ChangeNotifier {
     SessionState st;
     try {
       st = raw == null ? SessionState() : SessionState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      // Dữ liệu mẫu từ bản cũ, chưa chơi trận nào: bỏ đi để bắt đầu trống
-      if (st.sample && st.startAt == null && st.hist.isEmpty) st = SessionState();
+      // Dữ liệu mẫu từ bản cũ: bỏ đi để bắt đầu trống
+      if (st.sample) st = SessionState();
     } catch (_) {
       st = SessionState();
     }
