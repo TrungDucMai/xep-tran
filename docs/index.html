@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1d5c99"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Xếp Trận"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png">
+<title>Xếp Trận Thông Minh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: người điều phối sân, gọn và nhanh, đọc được khi đang cầm vợt
+   IDEA: bảng điều phối cạnh sân — mỗi sân/bàn là một mặt sân thật với tên người chơi đứng trên đó
+   PICTURE: mặt sân theo môn (lưới, bàn, sân cỏ), vạch trắng; hai đội Xanh/Đỏ
+   COLOUR and TYPE: màu mặt sân của từng môn dẫn, viền sân phụ, màu bóng làm điểm nhấn; Barlow Condensed cho số và tiêu đề, Be Vietnam Pro cho chữ
+   LAYOUT: thanh xanh trên cùng, sân xếp lưới, hàng chờ bên dưới, thanh tab cố định ở đáy cho điện thoại */
+:root{color-scheme:light dark;--bg:light-dark(#f1f4f0,#0d1720);--card:light-dark(#fff,#15232f);--ink:light-dark(#13202a,#e6edf1);--mut:light-dark(#5a6a75,#95a6b2);--line:light-dark(#dae2e5,#24374a);--soft:light-dark(#e7edf1,#1c2e3c);--acc:light-dark(#1d5c99,#86bdf2);--court:#1d5c99;--kit:#2b7a5e;--ball:#f3d23b;--xanh:#1f7fd4;--do:#d8432c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num,.brand b,.court>header b{font-family:"Barlow Condensed","Be Vietnam Pro",sans-serif}
+.top{background:var(--court);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}.brand b{font-size:26px;line-height:1}
+.meta{font-size:14px;display:flex;gap:4px 14px;flex-wrap:wrap;opacity:.92}
+main{max-width:1000px;margin:0 auto;padding:18px max(4vw,16px) 110px}
+h1{font-size:36px;line-height:1.05;margin:4px 0 4px;text-wrap:balance}
+h2{font-size:24px;line-height:1.1;margin:28px 0 10px}
+.sub,.mut{color:var(--mut)}.sub{margin:0 0 16px}.mut{font-size:14px}
+.note{font-size:14px;color:var(--mut);background:var(--soft);padding:10px 12px;border-radius:12px;margin:0 0 14px}
+.courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px}
+.court{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.court>header{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.court>header b{font-size:24px;line-height:1}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--mut);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.st-prop .chip{background:#d6e9ff;color:#0d4a85}.st-play .chip{background:var(--ball);color:#2b2500}
+.st-play .chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#2b2500;animation:p 1.4s ease-in-out infinite}
+@keyframes p{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.st-play .chip::before{animation:none}}
+.clock{margin-left:auto;font:600 20px "Barlow Condensed",sans-serif;white-space:nowrap}
+.pw{background:var(--kit);padding:10px;border-radius:12px}
+.pitch{position:relative;display:grid;grid-template-columns:1fr 1fr;aspect-ratio:2.1/1;min-height:150px;background:var(--court);border:3px solid #fff}
+.pitch::after{content:"";position:absolute;left:50%;top:-8px;bottom:-8px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.half{position:relative}
+.half::after{content:"";position:absolute;top:0;bottom:0;width:32%;background:rgba(255,255,255,.07)}
+.half.l::after{right:0;border-left:2px solid #fff}.half.r::after{left:0;border-right:2px solid #fff}
+.half::before{content:"";position:absolute;top:50%;height:2px;margin-top:-1px;background:#fff}
+.half.l::before{left:0;right:32%}.half.r::before{left:32%;right:0}
+.team{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;justify-content:space-around;gap:6px;padding:26px 8px 8px}
+.half.l .team{align-items:flex-start;padding-right:22%}.half.r .team{align-items:flex-end;padding-left:22%}
+.pn{background:rgba(6,20,36,.55);color:#fff;font-weight:600;font-size:16px;line-height:1.2;padding:5px 9px;border-radius:8px;overflow-wrap:anywhere}
+.tag{position:absolute;top:6px;font:700 13px "Barlow Condensed",sans-serif;font-style:normal;color:#fff;padding:1px 8px;border-radius:6px}
+.half.l .tag{left:8px;background:var(--xanh)}.half.r .tag{right:8px;background:var(--do)}
+.em{position:absolute;inset:0;margin:0;display:grid;place-items:center;text-align:center;color:#fff;padding:16px 18%;font-size:15px;z-index:2}
+.why{font-size:14px;color:var(--mut);margin:10px 0 0}
+.court footer{margin-top:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px "Be Vietnam Pro",sans-serif;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--court);color:#fff;border-color:var(--court)}
+.btn.ball{background:var(--ball);color:#2b2500;border-color:#d4b51d}
+.btn.warn{color:var(--do)}.btn.armed{background:var(--do);color:#fff;border-color:var(--do)}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+.q{display:flex;flex-wrap:wrap;gap:8px}
+.qp{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:grid}
+.qp small{color:var(--mut);font-size:13px}
+.hot{color:var(--do);font-weight:600}
+input,select{font:16px "Be Vietnam Pro",sans-serif;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.addf{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+@media(max-width:520px){.addf{grid-template-columns:minmax(0,1fr) auto}.addf input{grid-column:1/-1}}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.seg button{flex:1 1 auto;min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:500 14px "Be Vietnam Pro",sans-serif;padding:0 10px;cursor:pointer}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.18);font-weight:700;color:var(--acc)}
+.pl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;margin-bottom:10px}
+.pl.out{opacity:.6}
+.g{font-size:12px;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:2px}
+.g.M{background:#dbeafa;color:#11497f}.g.F{background:#fbe2dc;color:#8a2a17}
+.rc{display:inline-flex}.rc .btn{border-radius:12px 0 0 12px}.rc .x{border-radius:0 12px 12px 0;border-left:0;padding:0 12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 16px 16px;margin-bottom:14px}
+.box h2{margin-top:14px}
+.big{font-size:34px;min-width:36px;text-align:center}
+.rf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px}
+.rule{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lvl{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mut)}.lvl.h{background:#fde3dd;color:#8a2a17}
+.rule .btn{margin-left:auto;min-height:40px}
+.ck{display:flex;gap:10px;align-items:flex-start;padding:8px 0}.ck input{min-height:auto;width:22px;height:22px;margin-top:2px;accent-color:var(--court)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mut);font-weight:600}th:nth-child(2),td:nth-child(2){text-align:left}
+.hi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:8px}
+.hi .sc2{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
+.hi .sc2>span:last-child{text-align:right}.hi .num{font-size:24px;white-space:nowrap}
+.win{font-weight:700}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{min-height:60px;border:0;background:none;color:var(--mut);font:600 13px "Be Vietnam Pro",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.tabs button.on{color:var(--acc)}.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(5,12,20,.55);display:flex;align-items:flex-end;justify-content:center}.sheet[hidden]{display:none}
+.panel{background:var(--card);width:min(560px,100%);border-radius:20px 20px 0 0;padding:6px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ts{border:2px solid;border-radius:14px;padding:10px;text-align:center;display:grid;gap:6px}
+.ts.x{border-color:var(--xanh)}.ts.d{border-color:var(--do)}
+.ts small{font:700 14px "Barlow Condensed",sans-serif}.ts.x small{color:var(--xanh)}.ts.d small{color:var(--do)}
+.ts input{font:700 56px "Barlow Condensed",sans-serif;text-align:center;border:0;background:var(--soft);min-height:76px;width:100%}
+.ts .row{justify-content:center}.ts .btn{padding:0 12px}
+.res{font:700 22px "Barlow Condensed",sans-serif;text-align:center;margin:12px 0}
+#toast{position:fixed;left:50%;bottom:78px;transform:translate(-50%,20px);background:#13202a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:30;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+ol{padding-left:22px;margin:0}ol li{margin:6px 0}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s,filter .15s,background-color .15s}
+.btn:active:not(:disabled){transform:scale(.97)}.btn.pri:hover:not(:disabled){filter:brightness(1.08)}
+.tabs .pill{display:grid;place-items:center;width:58px;height:30px;border-radius:99px;transition:background-color .2s}
+.tabs button.on .pill{background:color-mix(in srgb,var(--acc) 16%,transparent)}.tabs .ic{width:22px;height:22px}
+.court,.pl,.box,.hi,.qp,.mem{box-shadow:0 1px 2px rgba(10,30,50,.05),0 8px 18px -10px rgba(10,30,50,.16)}
+.lvl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.lvl .ic{width:13px;height:13px}
+.lvl.owner{background:#fdecc8;color:#6e4400}.lvl.manager{background:#dbeafa;color:#11497f}
+.clock{display:inline-flex;align-items:center;gap:6px}.clock .ic{width:16px;height:16px}
+.em span{background:rgba(6,20,36,.72);padding:8px 14px;border-radius:10px;line-height:1.35}
+.court footer .btn{flex:1 1 auto}
+.addcourt{margin-top:12px}
+.capsel{display:inline-flex;align-items:center;gap:6px;font-size:13px}.capsel select{min-height:36px;font-size:14px;padding:0 8px}.addcourt .btn:first-child{flex:1;border-style:dashed;min-height:52px;color:var(--acc)}
+.btn.ico{color:var(--mut);padding:0;width:44px;border-color:transparent;background:transparent}.btn.ico:hover{color:var(--do);background:var(--soft)}
+.btn.ico.armed{width:auto;padding:0 14px;color:#fff;background:var(--do)}
+.enter{animation:up .22s ease-out}@keyframes up{from{opacity:0;transform:translateY(8px)}}
+.court.flash{animation:fl .7s ease-out}@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ball) 75%,transparent)}100%{box-shadow:0 0 0 16px transparent}}
+.panel{animation:sheetup .22s ease-out}@keyframes sheetup{from{transform:translateY(28px);opacity:.5}}
+.sk{background:linear-gradient(90deg,var(--soft) 25%,color-mix(in srgb,var(--soft) 50%,var(--card)) 50%,var(--soft) 75%);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:12px}
+@keyframes sh{to{background-position:-200% 0}}
+.empty{text-align:center;padding:28px 16px;color:var(--mut);display:grid;justify-items:center;gap:6px;background:var(--card);border:1px dashed var(--line);border-radius:16px}
+.empty .art{width:140px;height:90px;margin-bottom:6px}.empty b{color:var(--ink);font-size:17px}.empty .btn{margin-top:8px}
+@media(prefers-reduced-motion:reduce){.enter,.court.flash,.panel,.sk{animation:none}.btn{transition:none}}
+.mems{display:grid;gap:8px;margin:12px 0}.mem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:8px;vertical-align:1px}.dot.on{background:#2fb36b}
+.viewer .court footer,.viewer #addf,.viewer [data-a=radd],.viewer [data-a=rdel],.viewer [data-a=raddall],.viewer [data-a=del],.viewer .rf,.viewer [data-a=ruledel],.viewer [data-a=cap],.viewer [data-cap],.viewer [data-a=courts],.viewer [data-a=rot],.viewer [data-a=k],.viewer [data-a=new],.viewer [data-a=undo]{display:none}
+.viewer [data-a=st],.viewer [data-a=arrive],.viewer [data-a=grace],.viewer [data-a=unit],.viewer #sportsel,.viewer [data-f],.viewer #draw,.viewer #target,.viewer #sname{pointer-events:none}
+.sport{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:2px 10px;font:600 14px "Be Vietnam Pro",sans-serif;min-height:32px;cursor:pointer}
+.sports{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:8px}
+.sports button{min-height:64px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 15px "Be Vietnam Pro",sans-serif;cursor:pointer;display:grid;gap:2px;place-items:center;padding:6px}
+.sports button small{font-weight:400;color:var(--mut);font-size:13px}
+.sports button.on{border-color:var(--court);box-shadow:inset 0 0 0 1px var(--court)}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px 16px;margin-top:14px}
+.set>label,.set>.fl{display:grid;gap:4px;font-size:14px;color:var(--mut);align-content:start}
+.pitch.field .half::after,.pitch.table .half::after{display:none}
+.pitch.field .half::before{display:none}
+.pitch.field::before{content:"";position:absolute;left:50%;top:50%;width:22%;aspect-ratio:1;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%)}
+.pitch.table .half.l::before{right:0}.pitch.table .half.r::before{left:0}
+.pitch.many{aspect-ratio:auto}
+.pitch.many .team{justify-content:center;gap:4px;padding-bottom:10px}
+.pitch.many .half.l .team{padding-right:10px}.pitch.many .half.r .team{padding-left:10px}
+.pitch.many .pn{font-size:14px;padding:3px 7px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <path d="M16 3.13a4 4 0 0 1 0 7.75" /></symbol><symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" /></symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" /></symbol><symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol><symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22" /> <path d="m18 2 4 4-4 4" /> <path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2" /> <path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8" /> <path d="m18 14 4 4-4 4" /></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /> <line x1="4" x2="4" y1="22" y2="15" /></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <line x1="19" x2="19" y1="8" y2="14" /> <line x1="22" x2="16" y1="11" y2="11" /></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol><symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /> <polyline points="16 17 21 12 16 7" /> <line x1="21" x2="9" y1="12" y2="12" /></symbol><symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" /> <path d="M5 21h14" /></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-user-round-pen" viewBox="0 0 24 24"><path d="M2 21a8 8 0 0 1 10.821-7.487" /> <path d="M21.378 16.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /> <circle cx="10" cy="8" r="5" /></symbol><symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" /></symbol><symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" /></symbol><symbol id="i-users-round" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0" /> <circle cx="10" cy="8" r="5" /> <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" /></symbol><symbol id="i-clipboard-list" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="M12 11h4" /> <path d="M12 16h4" /> <path d="M8 11h.01" /> <path d="M8 16h.01" /></symbol></svg>
+<header class="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="var(--ball)" stroke="rgba(0,0,0,.25)"/><path d="M4 11c6 3 16 3 22 0M4 19c6-3 16-3 22 0" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.6"/></svg><b>Xếp Trận</b><button class="sport" id="sportchip" data-a="tab" data-v="dk"></button></div><div class="meta" id="meta"></div></header>
+<main id="view"></main>
+<nav class="tabs" aria-label="Chuyển mục">
+<button data-a="tab" data-v="san"><span class="pill"><svg class="ic"><use href="#i-layout-grid"/></svg></span>Sân</button>
+<button data-a="tab" data-v="nguoi"><span class="pill"><svg class="ic"><use href="#i-users"/></svg></span>Người chơi</button>
+<button data-a="tab" data-v="tk"><span class="pill"><svg class="ic"><use href="#i-chart-column"/></svg></span>Thống kê</button>
+<button data-a="tab" data-v="dk"><span class="pill"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span>Điều kiện</button>
+</nav>
+<div id="sheet" class="sheet" hidden></div><div id="namebox" class="sheet" hidden></div><div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const I=n=>`<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const pad=n=>String(n).padStart(2,'0');
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const mins=ms=>Math.max(0,Math.floor(ms/60000));
+const SAMPLE=[['Béo','M'],['Vương','M'],['Lucky','M'],['Bốp','M'],['Bích','F'],['Linh','F'],['Vy','F'],['Hiền','F']];
+const STS=[['wait','Chưa đến'],['in','Có mặt'],['rest','Nghỉ'],['out','Về']];
+/* n: tên, k: người mỗi đội, u: sân/bàn, tg: điểm chạm (0 = không có), dr: cho hòa, c/s/b: màu mặt sân, viền, bóng, st: kiểu vẽ */
+const SPORTS={
+  pickleball:{n:'Pickleball',k:2,u:'Sân',tg:11,dr:false,c:'#1d5c99',s:'#2b7a5e',b:'#f3d23b',st:'net'},
+  badminton:{n:'Cầu lông',k:2,u:'Sân',tg:21,dr:false,c:'#2f7d55',s:'#1c4a39',b:'#f4f1e6',st:'net'},
+  tennis:{n:'Tennis',k:2,u:'Sân',tg:6,dr:false,c:'#2a5fa3',s:'#3f7f4f',b:'#d9ec3a',st:'net'},
+  pingpong:{n:'Bóng bàn',k:1,u:'Bàn',tg:11,dr:false,c:'#1f4f8f',s:'#3a2a24',b:'#f39a2b',st:'table'},
+  volleyball:{n:'Bóng chuyền',k:6,u:'Sân',tg:25,dr:false,c:'#c9742a',s:'#2a6fb0',b:'#f6d24a',st:'net'},
+  futsal:{n:'Bóng đá mini',k:5,u:'Sân',tg:0,dr:true,c:'#2e8b4e',s:'#216a3a',b:'#ffffff',st:'field'},
+  khac:{n:'Môn khác',k:2,u:'Sân',tg:0,dr:false,c:'#4a4f8c',s:'#2f3360',b:'#f3d23b',st:'net'}};
+function mkP(name,g){return{id:uid(),name,g,st:'wait',arr:null,acc:0,since:null,credit:0,played:0,w:0,l:0,d:0,pf:0,pa:0,lastEnd:null,streak:0,sat:0,cap:0}}
+function applySport(s,key){const x=SPORTS[key]||SPORTS.pickleball;s.sport=key;s.k=x.k;s.unit=x.u;s.target=x.tg;s.draw=x.dr;if(key!=='khac')s.sname=x.n}
+function fix(s){if(!s.sport)applySport(s,'pickleball');if(s.fmt.BAL===undefined)s.fmt.BAL=true;if(s.maxRest===undefined)s.maxRest=3;if(s.maxMatches===undefined)s.maxMatches=0;if(s.maxStreak===undefined)s.maxStreak=2;s.players.forEach(p=>{if(p.d===undefined)p.d=0;if(p.streak===undefined)p.streak=0;if(p.sat===undefined)p.sat=0;if(p.cap===undefined)p.cap=0});return s}
+function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX:true,LECH:true,BAL:true},players:[],rules:[],court:[],hist:[],pc:{},oc:{},no:0,sample:false,maxRest:3,maxStreak:2,maxMatches:0};s.courts=1;applySport(s,'pickleball');return s}
+function seed(){const s=blank(),t=Date.now();s.sample=true;
+  SAMPLE.forEach(([n,g],i)=>{const p=mkP(n,g);if(i<6){p.st='in';p.arr=t-(20-i)*60000;p.since=p.arr}s.players.push(p)});
+  s.rules=[{id:uid(),a:'Vương',b:'Linh',type:'team',hard:true},{id:uid(),a:'Béo',b:'Bốp',type:'team',hard:true}];return s}
+let S=LS.get('xt-state',null)||LS.get('pbs-state',null);if(!S||!Array.isArray(S.players))S=seed();fix(S);
+const U=()=>S.unit,SN=()=>S.sname||SPORTS[S.sport].n,J=()=>S.k>=3?', ':' + ';
+let roster=LS.get('xt-roster',null)||LS.get('pbs-roster',null)||SAMPLE.map(([n,g])=>({n,g}));
+let tab=LS.get('xt-tab','san'),armed={k:null,t:0},sheet=null,addG='M';
+const save=()=>{LS.set('xt-state',S);LS.set('xt-roster',roster);if(typeof room!=='undefined'&&room&&isHost())queuePush()};
+const P=id=>S.players.find(p=>p.id===id);
+/* ---- Đồng bộ nhóm qua Supabase ----
+   Điền 2 giá trị lấy từ Supabase: Project Settings → API. Để trống thì app chạy riêng trên từng máy. */
+const SUPABASE_URL='';
+const SUPABASE_ANON_KEY='';
+let joining=false,leaving=false,sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),online=new Set(),pending=null,members=[];
+function genKey(n=24){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(n));let s='';for(const x of r)s+=a[x%a.length];return s}
+function uuid(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
+const myId=LS.get('xt-id',null)||uuid(),mySecret=LS.get('xt-secret',null)||genKey(32);LS.set('xt-id',myId);LS.set('xt-secret',mySecret);
+const ROLE={owner:'Chủ phòng',manager:'Quản lý',viewer:'Thành viên'};
+const myRole=()=>{const m=members.find(x=>x.id===myId);return m?m.role:'viewer'};
+const isHost=()=>!room||myRole()!=='viewer';
+const isOwner=()=>!!room&&myRole()==='owner';
+const auth=()=>({p_code:room,p_member:myId,p_secret:mySecret});
+try{if(SUPABASE_URL&&SUPABASE_ANON_KEY&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY)}catch(e){sb=null}
+function syncLabel(){if(!room)return '';return `Phòng ${room} · ${ROLE[myRole()]} · ${({ok:'đã đồng bộ',busy:'đang lưu…',err:'mất kết nối',off:'chưa kết nối'})[sync]}${online.size?` · ${online.size} online`:''}${S.by&&S.by!==me?` · ${S.by} vừa cập nhật`:''}`}
+function setSync(s){sync=s;const el=$('#sync');if(el)el.textContent=syncLabel()}
+function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint32Array(6));let s='';for(const x of r)s+=a[x%a.length];return s}
+function setMembers(list){const before=myRole();members=Array.isArray(list)?list:[];const after=myRole();
+  if(room&&before!==after&&sync!=='off')toast(before==='owner'&&after==='manager'?'Đã giao quyền chủ phòng — bạn giờ là quản lý':after==='owner'?'Bạn vừa trở thành chủ phòng':after==='manager'?'Bạn được cấp quyền quản lý':'Bạn chuyển sang chế độ thành viên (chỉ xem)')}
+function applyRemote(state,v){ver=v;S=fix(state);LS.set('xt-state',S);
+  if(sheet&&(!S.court[sheet.ci]||S.court[sheet.ci].st!=='play'||!isHost())){sheet=null;renderSheet()}}
+function listen(){if(chan)sb.removeChannel(chan);
+  const c=chan=sb.channel('room-'+room,{config:{presence:{key:myId}}}).on('presence',{event:'sync'},()=>{
+    online=new Set(Object.keys(chan.presenceState()));setSync(sync);if(tab==='dk')render()})
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'sessions',filter:'code=eq.'+room},p=>{
+    const n=p.new;if(!n||chan!==c||leaving)return;setMembers(n.members);
+    if(n.version>ver)applyRemote(n.state,n.version);
+    if(!members.some(m=>m.id===myId)){leaveLocal();toast('Bạn không còn trong phòng');return}
+    render();setSync('ok')})
+  .subscribe(st=>{if(st==='SUBSCRIBED'){setSync('ok');chan.track({name:me})}else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')setSync('err')})}
+async function pull(code){const {data,error}=await sb.from('sessions').select('state,version,members').eq('code',code).maybeSingle();
+  if(error)throw error;if(!data)return false;members=data.members||[];applyRemote(data.state,data.version);return true}
+const errOf=e=>String(e&&e.message||e);
+async function push(){if(!sb||!room||!isHost())return;setSync('busy');S.by=me;const snap=JSON.parse(JSON.stringify(S));
+  try{const {data,error}=await sb.rpc('save_session',{...auth(),p_version:ver,p_state:snap});
+    if(error){if(/not_allowed|not_member/.test(errOf(error))){await pull(room);render();setSync('ok');toast('Bạn không còn quyền sửa — đã tải lại dữ liệu');return}throw error}
+    if(data===-1){await pull(room);render();toast('Có người vừa cập nhật trước bạn — đã tải bản mới nhất, hãy thao tác lại')}
+    else ver=data;
+    setSync('ok')}catch(e){setSync('err');toast('Không lưu lên nhóm được — kiểm tra mạng')}}
+const queuePush=()=>{queue=queue.then(push)};
+function needName(next,code){if(me){next();return}pending={next,code};nameBox()}
+function nameBox(){const el=$('#namebox');if(!pending){el.hidden=true;el.innerHTML='';return}
+  el.hidden=false;el.innerHTML=`<form class="panel" id="namef" role="dialog" aria-modal="true" aria-labelledby="nmh"><h2 id="nmh">Bạn tên gì?</h2>
+  <p class="mut">${pending.code?`Bạn sắp vào phòng <b>${esc(pending.code)}</b>. `:''}Tên này hiện cho mọi người trong phòng, để biết ai đang online và ai vừa cập nhật.</p>
+  <input id="mename" placeholder="Tên của bạn" maxlength="24" autocomplete="name" aria-label="Tên của bạn" style="width:100%" value="${esc(me)}">
+  <p class="res" id="nmerr" style="font-size:15px;color:var(--do);min-height:1.4em;margin:6px 0"></p>
+  <div class="row between"><button type="button" class="btn" data-a="nmcancel">Hủy</button><button type="submit" class="btn pri">${pending.code||!room?'Vào phòng':'Lưu tên'}</button></div></form>`;
+  setTimeout(()=>{const i=$('#mename');if(i)i.focus()},50)}
+async function createRoom(){if(!sb){toast('Chưa cấu hình Supabase');return}if(!me){needName(createRoom);return}const code=genCode();setSync('busy');
+  const {error}=await sb.rpc('create_room',{p_code:code,p_state:JSON.parse(JSON.stringify(S)),p_member:myId,p_secret:mySecret,p_name:me});
+  if(error){setSync('err');toast('Không tạo được phòng');return}
+  room=code;ver=1;members=[{id:myId,name:me,role:'owner'}];LS.set('xt-room',room);location.hash=room;listen();setSync('ok');render();toast(`Đã tạo phòng ${code} — bạn là chủ phòng`)}
+async function joinRoom(code){code=(code||'').trim().toUpperCase();if(!code||!sb)return;if(code===room&&chan)return;
+  if(!me){needName(()=>joinRoom(code),code);return}
+  setSync('busy');joining=true;render();try{const {data:role,error}=await sb.rpc('join_room',{p_code:code,p_member:myId,p_secret:mySecret,p_name:me});
+    if(error){if(/no_room/.test(errOf(error))){setSync(room?'ok':'off');toast('Không tìm thấy phòng '+code);return}throw error}
+    if(chan){sb.removeChannel(chan);chan=null}
+    const ok=await pull(code);if(!ok)throw new Error('pull');
+    room=code;LS.set('xt-room',room);if(location.hash.slice(1)!==room)location.hash=room;listen();setSync('ok');render();
+    toast(role==='owner'?`Đã vào phòng ${room} — bạn là chủ phòng`:role==='manager'?`Đã vào phòng ${room} — quyền quản lý`:`Đã vào phòng ${room} — chế độ xem`)}
+  catch(e){setSync('err');toast('Không kết nối được')}finally{if(joining){joining=false;render()}}}
+function leaveLocal(){if(chan){sb.removeChannel(chan);chan=null}online=new Set();members=[];room=null;ver=0;LS.set('xt-room',null);
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}setSync('off');render()}
+async function leaveRoom(){const was=room;if(sb&&room){leaving=true;try{const {error}=await sb.rpc('leave_room',auth());if(error)throw error}catch(e){leaving=false;toast('Không rời phòng được — kiểm tra mạng');return}}
+  leaveLocal();leaving=false;toast('Đã rời phòng '+was)}
+async function setRole(target,role){try{const {error}=await sb.rpc('set_role',{...auth(),p_target:target,p_role:role});if(error)throw error;
+    const n=(members.find(m=>m.id===target)||{}).name||'';
+    toast(role==='owner'?`Đã chuyển quyền chủ phòng cho ${n}`:role==='manager'?`${n} giờ là quản lý`:`${n} giờ chỉ xem`)}
+  catch(e){toast('Không đổi được quyền'+(/not_owner/.test(errOf(e))?' — bạn không còn là chủ phòng':''))}}
+async function rename(){if(room&&sb){const {error}=await sb.rpc('join_room',{p_code:room,p_member:myId,p_secret:mySecret,p_name:me});if(error)toast('Không đổi được tên')}
+  if(chan)chan.track({name:me});render()}
+function copyLink(url,msg){try{navigator.clipboard.writeText(url).then(()=>toast(msg),()=>toast(url))}catch(e){toast(url)}}
+const base=()=>location.origin+location.pathname;
+function invite(){copyLink(base()+'#'+room,'Đã sao chép link mời')}
+const MUT=new Set(['cap','rot','start','swap','propose','score','cancel','arrive','st','del','radd','raddall','rdel','courts','grace','ruleadd','ruledel','new','undo','sport','k','unit','g','sd','s11','ssave']);
+function roomBox(){
+  if(!sb)return '<p class="mut">Bản này đang chạy riêng trên máy. Điền SUPABASE_URL và SUPABASE_ANON_KEY trong file để bật đồng bộ nhóm.</p>';
+  if(!room)return `<p class="mut">Tạo phòng để cả nhóm dùng chung một buổi. Người tạo là chủ phòng; ai có link hoặc mã phòng đều vào được, không cần tài khoản.</p><div class="row"><button class="btn pri" data-a="mkroom">${I('plus')}Tạo phòng</button><input id="rcode" placeholder="Mã phòng" maxlength="6" autocapitalize="characters" aria-label="Mã phòng" style="width:9em"><button class="btn" data-a="join">${I('users-round')}Vào phòng</button></div>`;
+  const own=isOwner(),next=members.find(m=>m.id!==myId);
+  const row=(m,i)=>{const self=m.id===myId,on=online.has(m.id),k='own'+m.id;
+    const acts=own&&!self?`<div class="row">${m.role!=='manager'?`<button class="btn" data-a="role" data-id="${esc(m.id)}" data-v="manager">${I('shield-check')}Cho quản lý</button>`:`<button class="btn" data-a="role" data-id="${esc(m.id)}" data-v="viewer">Bỏ quản lý</button>`}<button class="btn ${isArmed(k)?'armed':''}" data-a="role" data-id="${esc(m.id)}" data-v="owner">${I('crown')}${isArmed(k)?'Bấm lần nữa để chuyển':'Giao chủ phòng'}</button></div>`:'';
+    return `<div class="mem"><div class="row between"><span><i class="dot ${on?'on':''}" title="${on?'Đang online':'Offline'}"></i><b>${esc(m.name)}</b>${self?' (bạn)':''} <small class="mut">#${i+1}</small></span><span class="lvl ${m.role}">${m.role==="owner"?I("crown"):m.role==="manager"?I("shield-check"):""}${ROLE[m.role]}</span></div>${acts}</div>`};
+  const lk='leave';
+  return `<p class="num big" style="text-align:left;margin:4px 0">${esc(room)}</p>
+  <p class="mut">Chủ phòng và quản lý điều hành buổi (bắt đầu trận, nhập điểm, sửa danh sách); thành viên xem trực tiếp. Số thứ tự là thứ tự vào phòng.</p>
+  <div class="mems">${members.map(row).join('')}</div>
+  ${own?`<p class="mut">Khi bạn rời phòng, quyền chủ phòng tự chuyển cho ${next?`<b>${esc(next.name)}</b> (người vào sớm nhất còn lại)`:'người vào phòng tiếp theo'}.</p>`:''}
+  <div class="row"><button class="btn pri" data-a="invite">${I('copy')}Sao chép link mời</button><button class="btn" data-a="rename">${I('user-round-pen')}Đổi tên</button><button class="btn warn ${isArmed(lk)?'armed':''}" data-a="leave">${I('log-out')}${isArmed(lk)?'Bấm lần nữa để rời':'Rời phòng'}</button></div>`}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
+function arm(k){if(armed.k===k&&Date.now()<armed.t){armed.k=null;return true}armed={k,t:Date.now()+3000};setTimeout(()=>{if(armed.k===k){armed.k=null;render()}},3100);render();return false}
+const ART=`<svg class="art" viewBox="0 0 140 90" aria-hidden="true"><rect x="8" y="22" width="124" height="60" rx="8" fill="var(--kit)"/><rect x="16" y="29" width="108" height="46" fill="var(--court)" stroke="#fff" stroke-width="2"/><line x1="70" y1="22" x2="70" y2="82" stroke="#fff" stroke-width="3"/><line x1="16" y1="52" x2="51" y2="52" stroke="#fff" stroke-width="2"/><line x1="89" y1="52" x2="124" y2="52" stroke="#fff" stroke-width="2"/><circle cx="108" cy="13" r="9" fill="var(--ball)" stroke="rgba(0,0,0,.25)"/><path d="M99 11c6 3 12 3 18 0" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.4"/></svg>`;
+const empty=(t,x,act='')=>`<div class="empty">${ART}<b>${t}</b><span>${x}</span>${act}</div>`;
+let prevCS=[];
+const isArmed=k=>armed.k===k&&Date.now()<armed.t;
+function ensureCourts(){while(S.court.length<S.courts)S.court.push({st:'idle',t:null,skip:[],startAt:null,no:0,msg:''})}
+
+/* ---- Thời gian có mặt, mục tiêu, thời gian chờ ---- */
+const T=(p,t)=>p.acc+(p.st==='in'&&p.since?t-p.since:0)+p.credit;
+function metrics(){const t=Date.now(),M={};let sT=0,sP=0;
+  for(const p of S.players){const x=T(p,t);M[p.id]={T:x};if(x>0){sT+=x;sP+=p.played}}
+  const rate=sT>0?sP/sT:0;
+  for(const p of S.players){const m=M[p.id];m.exp=rate*m.T;m.def=S.startAt?m.exp-p.played:0;
+    m.wait=p.st==='in'?(t-Math.max(p.lastEnd||0,p.since||t))/60000:0}
+  return M}
+/* Luân phiên: sat = số trận liên tiếp phải ngồi chờ, streak = số trận liên tiếp đã đánh */
+const mustPlay=p=>S.maxRest>0&&p.sat>=S.maxRest;
+const tired=p=>S.maxStreak>0&&p.streak>=S.maxStreak;
+/* Số trận tối đa: riêng từng người (cap) nếu có, không thì theo mức chung (maxMatches); 0 = không giới hạn */
+const capOf=p=>p.cap>0?p.cap:(S.maxMatches||0);
+const capped=p=>capOf(p)>0&&p.played>=capOf(p);
+const prio=(M,p)=>M[p.id].def*100+Math.min(M[p.id].wait,45)*3+(mustPlay(p)?5000:0);
+function busy(ex){const b=new Map();S.court.forEach((c,i)=>{if(i!==ex&&c.t&&c.st!=='idle')c.t.flat().forEach(id=>b.set(id,i))});return b}
+function onCourt(id){return S.court.findIndex(c=>c.st==='play'&&c.t&&c.t.flat().includes(id))}
+
+/* ---- Tối ưu tổ hợp cho đội k người ----
+   k ≤ 2: duyệt hết mọi nhóm 2k người trong nhóm ưu tiên × mọi cách chia đội.
+   k ≥ 3: lấy 2k người ưu tiên nhất, chia đội tối ưu, rồi thử đổi người với ghế chờ (leo đồi) cho tới khi không cải thiện được. */
+const nF=tm=>tm.filter(p=>p.g==='F').length;
+function mtype(A,B){const a=nF(A),b=nF(B);if(S.k===1)return a!==b?'MX':a?'FF':'MM';return a!==b?'LECH':a===0?'MM':a===2?'FF':'MX'}
+function score(A,B,M,strict){let s=0;const k=A.length;for(const p of A)s+=prio(M,p);for(const p of B)s+=prio(M,p);
+  for(const r of S.rules){const inA=n=>A.some(p=>p.name===n),inB=n=>B.some(p=>p.name===n);
+    const same=(inA(r.a)&&inA(r.b))||(inB(r.a)&&inB(r.b)),vs=(inA(r.a)&&inB(r.b))||(inB(r.a)&&inA(r.b));
+    if(r.type==='team'?same:vs){if(r.hard)return null;s-=250}}
+  for(const p of [...A,...B])if(tired(p))s-=800*(p.streak-S.maxStreak+1);
+  if(k<=2){if(!S.fmt[mtype(A,B)]){if(strict)return null;s-=300}}
+  else if(S.fmt.BAL){const d=Math.abs(nF(A)-nF(B));if(d>1){if(strict)return null;s-=150*d}else s-=40*d}
+  for(const tm of [A,B])for(let i=0;i<k;i++)for(let j=i+1;j<k;j++){const c=S.pc[pk(tm[i].id,tm[j].id)]||0;s-=40*c*(c+1)/2/(k-1)}
+  for(const a of A)for(const b of B)s-=12*(S.oc[pk(a.id,b.id)]||0)/k;
+  return s}
+const tkey=(A,B)=>[A.map(p=>p.id).sort().join('+'),B.map(p=>p.id).sort().join('+')].sort().join('/');
+function combos(n,r,fn,start=0,acc=[]){if(acc.length===r){fn(acc);return}for(let i=start;i<=n-(r-acc.length);i++){acc.push(i);combos(n,r,fn,i+1,acc);acc.pop()}}
+function bestSplit(q,M,strict,skip){const k=q.length/2;let best=null;
+  combos(q.length-1,k-1,idx=>{const inA=new Set([0,...idx.map(i=>i+1)]);const A=[],B=[];q.forEach((p,i)=>(inA.has(i)?A:B).push(p));
+    const key=tkey(A,B);if(skip.includes(key))return;const s=score(A,B,M,strict);
+    if(s!==null&&(!best||s>best.s))best={s,key,t:[A.map(p=>p.id),B.map(p=>p.id)]}});
+  return best}
+function search(pool,M,strict,skip,lim){const n2=2*S.k;let best=null;
+  if(S.k<=2){const sub=pool.slice(0,lim);combos(sub.length,n2,idx=>{const r=bestSplit(idx.map(i=>sub[i]),M,strict,skip);if(r&&(!best||r.s>best.s))best=r});return best}
+  let sel=pool.slice(0,n2),bench=pool.slice(n2,n2+10);best=bestSplit(sel,M,strict,skip);
+  for(let round=0;round<4;round++){let moved=false;
+    for(let i=0;i<sel.length;i++)for(let j=0;j<bench.length;j++){const trial=sel.slice();trial[i]=bench[j];
+      const r=bestSplit(trial,M,strict,skip);if(r&&(!best||r.s>best.s+.01)){best=r;const out=sel[i];sel=trial;bench[j]=out;moved=true}}
+    if(!moved)break}
+  return best}
+function propose(ci){const c=S.court[ci];c.t=null;c.st='idle';c.msg='';c.relax=false;
+  const M=metrics(),b=busy(ci),need=2*S.k;
+  const pool=S.players.filter(p=>p.st==='in'&&!b.has(p.id)&&!capped(p)).sort((x,y)=>prio(M,y)-prio(M,x));
+  if(pool.length<need){const nFull=S.players.filter(p=>p.st==='in'&&!b.has(p.id)&&capped(p)).length;c.msg=!pool.length&&nFull?'Mọi người rảnh đã đủ số trận tối đa':pool.length?`Cần thêm ${need-pool.length} người rảnh để lập trận ${S.k} đấu ${S.k}`:'Chưa có người rảnh';return}
+  const lims=S.k===1?[30]:[12,20];
+  for(let pass=0;pass<2;pass++){
+    for(const strict of [true,false])for(const lim of lims){const P2=strict?pool.filter(p=>!tired(p)):pool;if(P2.length<need)break;const best=search(P2,M,strict,c.skip,lim);
+      if(best){c.t=best.t;c.key=best.key;c.st='prop';c.relax=!strict;return}if(S.k>2||P2.length<=lim)break}
+    if(!c.skip.length)break;c.skip=[]}
+  c.msg='Không có cách ghép nào thỏa điều kiện bắt buộc — xem tab Điều kiện'}
+function refresh(ids){S.court.forEach((c,i)=>{if(c.st==='prop'&&c.t.flat().some(id=>ids.includes(id)))propose(i)});S.court.forEach((c,i)=>{if(c.st==='idle')propose(i)})}
+function reproposeAll(){S.court.forEach(c=>{if(c.st==='prop'){c.st='idle';c.t=null}});refresh([])}
+
+/* ---- Hành động ---- */
+function setSt(id,st){const p=P(id);if(!p||p.st===st)return;const t=Date.now(),oc=onCourt(id);
+  if(oc>=0&&st!=='in'){toast(`${p.name} đang thi đấu ở ${U()} ${oc+1}`);return}
+  if(p.st==='in'&&p.since){p.acc+=t-p.since;p.since=null}
+  if(st==='in'){p.since=t;p.sat=0;p.streak=0;if(!p.arr){p.arr=t;if(S.startAt){const late=t-S.startAt;p.credit=late<=S.grace*60000?late:0}}}
+  p.st=st;refresh([id])}
+function addPlayer(name,g){name=(name||'').trim().slice(0,24);if(!name){toast('Nhập tên người chơi');return false}
+  if(S.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){toast(`${name} đã có trong buổi`);return false}
+  const p=mkP(name,g);S.players.push(p);if(!roster.some(r=>r.n===name))roster.push({n:name,g});setSt(p.id,'in');return true}
+function startMatch(ci){const c=S.court[ci];if(c.st!=='prop')return;const t=Date.now();
+  if(!S.startAt){S.startAt=t;S.players.forEach(p=>{p.acc=0;p.credit=0;if(p.st==='in')p.since=t})}
+  const ids=c.t.flat();c.snap={};
+  S.players.forEach(p=>{if(ids.includes(p.id)){c.snap[p.id]=[p.streak,p.sat];p.streak++;p.sat=0}
+    else if(p.st==='in'&&onCourt(p.id)<0&&!capped(p)){c.snap[p.id]=[p.streak,p.sat];p.sat++;p.streak=0}});
+  c.st='play';c.startAt=t;c.no=++S.no;c.skip=[];S.court.forEach((d,i)=>{if(d.st==='idle')propose(i)})}
+function finish(){const ci=sheet.ci,c=S.court[ci],sa=+sheet.a,sb=+sheet.b;if(sheet.a===''||sheet.b===''||(sa===sb&&!S.draw)||c.st!=='play')return;
+  const t=Date.now(),[A,B]=c.t,nm=id=>P(id)?P(id).name:'?';
+  const h={no:c.no,court:ci+1,t:[A.slice(),B.slice()],n:[A.map(nm),B.map(nm)],s:[sa,sb],end:t,prev:{}};
+  [...A,...B].forEach(id=>{const p=P(id);if(!p)return;const inA=A.includes(id),own=inA?sa:sb,oth=inA?sb:sa;
+    h.prev[id]=p.lastEnd;p.played++;if(own>oth)p.w++;else if(own<oth)p.l++;else p.d++;p.pf+=own;p.pa+=oth;p.lastEnd=t});
+  const inc=k=>{S.pc[k]=(S.pc[k]||0)+1};[A,B].forEach(tm=>tm.forEach((x,i)=>tm.slice(i+1).forEach(y=>inc(pk(x,y)))));
+  A.forEach(a=>B.forEach(b=>{const k=pk(a,b);S.oc[k]=(S.oc[k]||0)+1}));
+  S.hist.unshift(h);c.st='idle';c.t=null;c.skip=[];propose(ci);refresh([]);
+  const done=[...A,...B].map(P).filter(p=>p&&capped(p)).map(p=>p.name);
+  toast(`${sa===sb?'Hòa '+sa+' – '+sb:`Đội ${sa>sb?'Xanh':'Đỏ'} thắng ${Math.max(sa,sb)} – ${Math.min(sa,sb)}`}. ${S.court[ci].st==='prop'?`${U()} ${ci+1} đã có đề xuất mới`:`${U()} ${ci+1} chưa đủ người cho trận mới`}${done.length?` · ${done.join(', ')} đã đủ số trận tối đa`:''}`)}
+function undo(){const h=S.hist.shift();if(!h)return;const [A,B]=h.t,dec=(o,k)=>{o[k]=Math.max(0,(o[k]||0)-1)};
+  [...A,...B].forEach(id=>{const p=P(id);if(!p)return;const inA=A.includes(id),own=inA?h.s[0]:h.s[1],oth=inA?h.s[1]:h.s[0];
+    p.played--;if(own>oth)p.w--;else if(own<oth)p.l--;else p.d--;p.pf-=own;p.pa-=oth;p.lastEnd=h.prev[id]??null});
+  [A,B].forEach(tm=>tm.forEach((x,i)=>tm.slice(i+1).forEach(y=>dec(S.pc,pk(x,y)))));A.forEach(a=>B.forEach(b=>dec(S.oc,pk(a,b))));
+  toast(`Đã hoàn tác trận ${pad(h.no)}`)}
+function changeCourts(d){const n=Math.min(4,Math.max(1,S.courts+d));if(n===S.courts)return;
+  if(n<S.courts){const last=S.court[S.courts-1];if(last&&last.st==='play'){toast(`${U()} ${S.courts} đang thi đấu`);return}S.court.splice(n)}
+  S.courts=n;ensureCourts();reproposeAll()}
+function addRule(){const a=$('#ra').value,b=$('#rb').value,type=$('#rt').value,hard=$('#rh').value==='1';
+  if(!a||!b||a===b){toast('Chọn hai người khác nhau');return}
+  if(S.rules.some(r=>r.type===type&&pk(r.a,r.b)===pk(a,b))){toast('Điều kiện này đã có');return}
+  S.rules.push({id:uid(),a,b,type,hard});reproposeAll()}
+function newSession(){const k=S;S=blank();S.rules=k.rules;S.courts=k.courts;S.grace=k.grace;S.fmt=k.fmt;['sport','k','unit','target','draw','sname'].forEach(x=>S[x]=k[x]);tab='nguoi';LS.set('xt-tab',tab);toast('Buổi mới đã sẵn sàng — thêm người chơi')}
+function ranked(){return S.players.filter(p=>p.played||p.st!=='wait').sort((a,b)=>(3*b.w+b.d)-(3*a.w+a.d)||(b.pf-b.pa)-(a.pf-a.pa)||b.played-a.played)}
+function copySummary(){const txt=SN()+' — bảng xếp hạng\n'+ranked().map((p,i)=>`${i+1}. ${p.name}: ${p.played} trận, ${p.w} thắng ${S.draw?p.d+' hòa ':''}${p.l} thua, hiệu số ${p.pf-p.pa>=0?'+':''}${p.pf-p.pa}`).join('\n');
+  try{navigator.clipboard.writeText(txt).then(()=>toast('Đã sao chép bảng xếp hạng'),()=>toast('Trình duyệt không cho sao chép'))}catch(e){toast('Trình duyệt không cho sao chép')}}
+
+/* ---- Giao diện ---- */
+const nameOf=id=>esc(P(id)?P(id).name:'?');
+function courtCard(c,i,M){const lbl={idle:'Trống',prop:'Chờ xác nhận bắt đầu',play:'Đang thi đấu'}[c.st];
+  const team=(t,side)=>`<div class="half ${side}"><div class="team"><i class="tag">${side==='l'?'XANH':'ĐỎ'}</i>${t.map(id=>`<span class="pn">${nameOf(id)}</span>`).join('')}</div></div>`;
+  const pc=`pitch ${SPORTS[S.sport].st} ${S.k>=3?'many':''}`;const pitch=c.t?`<div class="${pc}">${team(c.t[0],'l')}${team(c.t[1],'r')}</div>`:`<div class="${pc}"><div class="half l"></div><div class="half r"></div><p class="em"><span>${esc(c.msg||U()+' trống')}</span></p></div>`;
+  let why='';
+  if(c.st==='prop'){const r=[];c.t.flat().forEach(id=>{const p=P(id),m=M[id];if(!p)return;if(mustPlay(p))r.push(`${esc(p.name)} đã nghỉ ${p.sat} trận`);else if(m.def>=.5)r.push(`${esc(p.name)} thiếu ${m.def.toFixed(1)} trận`);else if(m.wait>=10)r.push(`${esc(p.name)} chờ ${Math.floor(m.wait)}′`)});
+    if(S.k===2)c.t.forEach(tm=>{const n=S.pc[pk(tm[0],tm[1])]||0;if(n)r.push(`${nameOf(tm[0])} + ${nameOf(tm[1])} đã chung đội ${n} lần`)});
+    if(c.relax)r.push('đã nới điều kiện thể thức hoặc số trận liên tiếp vì không còn phương án');
+    if(r.length)why=`<p class="why">Ưu tiên: ${r.join(' · ')}</p>`}
+  const ft=c.st==='prop'?`<button class="btn pri" data-a="start" data-c="${i}">${I('play')}Bắt đầu</button><button class="btn" data-a="swap" data-c="${i}">${I('shuffle')}Đổi đề xuất</button>`
+    :c.st==='play'?`<button class="btn ball" data-a="score" data-c="${i}">${I('flag')}Kết thúc · nhập điểm</button><button class="btn warn ${isArmed('cancel'+i)?'armed':''}" data-a="cancel" data-c="${i}">${I('x')}${isArmed('cancel'+i)?'Bấm lần nữa để hủy':'Hủy trận'}</button>`
+    :`<button class="btn" data-a="propose" data-c="${i}">${I('shuffle')}Tìm trận</button>`;
+  return `<article class="court st-${c.st}"><header><b>${U()} ${i+1}</b><span class="chip">${lbl}</span>${c.st==='play'?`<span class="clock">${I('timer')}Trận ${pad(c.no)} · ${mins(Date.now()-c.startAt)}′</span>`:''}</header><div class="pw">${pitch}</div>${why}<footer class="row">${ft}</footer></article>`}
+function vSan(M){
+  if(joining)return `<h1>Đang vào phòng…</h1><p class="sub">Đang tải lịch thi đấu mới nhất</p><div class="courts">${'<div class="court"><div class="sk" style="height:24px;width:45%;margin-bottom:12px"></div><div class="sk" style="aspect-ratio:2.1/1"></div><div class="sk" style="height:44px;width:60%;margin-top:12px"></div></div>'.repeat(2)}</div>`;
+  if(!S.players.length)return `<h1>Trận tiếp theo</h1><p class="sub">${esc(SN())} · ${S.k} đấu ${S.k}</p>`+empty('Chưa có người chơi','Thêm người có mặt, app sẽ tự đề xuất trận đầu tiên.',isHost()?`<button class="btn pri" data-a="tab" data-v="nguoi">${I('user-plus')}Thêm người chơi</button>`:'');const b=busy(-1),inP=S.players.filter(p=>p.st==='in');
+  const q=inP.filter(p=>!b.has(p.id)&&!capped(p)).sort((x,y)=>prio(M,y)-prio(M,x)),full=inP.filter(p=>!b.has(p.id)&&capped(p));
+  const tagOf=p=>{const m=M[p.id];const d=!S.startAt?'sẵn sàng':mustPlay(p)?`<span class="hot">đã nghỉ ${p.sat} trận — vào trận tới</span>`:tired(p)?`đã đánh ${p.streak} trận liền — nghỉ 1 trận`:m.def>=.5?`<span class="hot">thiếu ${m.def.toFixed(1)} trận</span>`:m.def<=-.5?`dư ${(-m.def).toFixed(1)} trận`:'đủ trận';return `${p.played} trận · chờ ${Math.floor(m.wait)}′ · ${d}`};
+  const wait=S.players.filter(p=>p.st==='wait'),rest=S.players.filter(p=>p.st==='rest');
+  return `<h1>Trận tiếp theo</h1><p class="sub">${inP.length} có mặt · ${q.length} đang chờ · ${wait.length} chưa đến</p>
+  ${S.sample?'<p class="note">Dữ liệu mẫu: 8 người, Vy và Hiền chưa đến, Vương–Linh và Béo–Bốp không đứng cùng đội. Vào Điều kiện → Buổi mới để bắt đầu buổi thật.</p>':''}
+  <div class="courts">${S.court.map((c,i)=>courtCard(c,i,M)).join('')}</div>
+  ${isHost()?`<div class="row addcourt">${S.courts<4?`<button class="btn" data-a="courts" data-d="1">${I('plus')}Thêm ${U().toLowerCase()} ${S.courts+1}</button>`:''}${S.courts>1&&S.court[S.courts-1]&&S.court[S.courts-1].st!=='play'?`<button class="btn ico" data-a="courts" data-d="-1" aria-label="Bỏ ${U().toLowerCase()} ${S.courts}" title="Bỏ ${U().toLowerCase()} ${S.courts}">${I('trash-2')}</button>`:''}</div>`:''}
+  <h2>Hàng chờ</h2>${q.length?`<div class="q">${q.map(p=>`<div class="qp"><b>${esc(p.name)}</b><small>${tagOf(p)}</small></div>`).join('')}</div>`:'<p class="sub">Không ai phải chờ — mọi người có mặt đều đã có trận.</p>'}
+  ${wait.length?`<h2>Chưa đến</h2><div class="q">${wait.map(p=>`<button class="btn" data-a="arrive" data-id="${p.id}">${esc(p.name)} · đã đến</button>`).join('')}</div>`:''}
+  ${full.length?`<h2>Đã đủ số trận</h2><div class="q">${full.map(p=>`<div class="qp"><b>${esc(p.name)}</b><small>${p.played}/${capOf(p)} trận · không xếp thêm</small></div>`).join('')}</div>`:''}
+  ${rest.length?`<h2>Đang nghỉ</h2><div class="q">${rest.map(p=>`<button class="btn" data-a="arrive" data-id="${p.id}">${esc(p.name)} · quay lại</button>`).join('')}</div>`:''}`}
+function vNguoi(M){const order={in:0,rest:1,wait:2,out:3};const list=S.players.slice().sort((a,b)=>order[a.st]-order[b.st]);
+  const rs=roster.map((r,i)=>({r,i})).filter(x=>!S.players.some(p=>p.name===x.r.n));
+  const row=p=>{const m=M[p.id],oc=onCourt(p.id),meta=[p.arr?`Đến ${hm(p.arr)}`:'Chưa đến',`${p.played}${capOf(p)?'/'+capOf(p):''} trận${capped(p)?' — đã đủ':''}`];
+    if(S.startAt&&p.st!=='wait')meta.push(`mục tiêu ${m.exp.toFixed(1)}`);if(p.credit>0)meta.push('đến muộn trong hạn, tính từ đầu buổi');if(oc>=0)meta.push(`đang ở ${U()} ${oc+1}`);
+    const k='del'+p.id;
+    return `<div class="pl ${p.st==='out'?'out':''}"><div class="row between"><div><b>${esc(p.name)}</b><span class="g ${p.g}">${p.g==='M'?'Nam':'Nữ'}</span></div><button class="btn ico ${isArmed(k)?'armed':''}" data-a="del" data-id="${p.id}" aria-label="Xóa ${esc(p.name)}" title="Xóa">${I('trash-2')}${isArmed(k)?'Xóa thật?':''}</button></div>
+    <div class="seg" role="group" aria-label="Trạng thái ${esc(p.name)}">${STS.map(([v,l])=>`<button data-a="st" data-id="${p.id}" data-v="${v}" class="${p.st===v?'on':''}">${l}</button>`).join('')}</div><div class="row between"><small class="mut">${meta.join(' · ')}</small><label class="capsel mut">Tối đa <select data-cap="${p.id}" aria-label="Số trận tối đa của ${esc(p.name)}"><option value="0" ${p.cap?'':'selected'}>${S.maxMatches?`Theo chung (${S.maxMatches})`:'Không giới hạn'}</option>${Array.from({length:30},(_,i)=>i+1).map(n=>`<option value="${n}" ${p.cap===n?'selected':''}>${n} trận</option>`).join('')}</select></label></div></div>`};
+  return `<h1>Người chơi buổi này</h1><p class="sub">${S.players.length} người · thêm hoặc đổi trạng thái bất cứ lúc nào, kể cả khi đang thi đấu</p>
+  <form id="addf" class="addf"><input id="nm" placeholder="Tên người chơi" autocomplete="off" maxlength="24" aria-label="Tên người chơi"><div class="seg" role="group" aria-label="Giới tính"><button type="button" data-a="g" data-v="M" class="${addG==='M'?'on':''}">Nam</button><button type="button" data-a="g" data-v="F" class="${addG==='F'?'on':''}">Nữ</button></div><button class="btn pri" type="submit">${I('user-plus')}Thêm</button></form>
+  ${rs.length?`<h2>Danh sách quen</h2><div class="q">${rs.map(({r,i})=>`<span class="rc"><button class="btn" data-a="radd" data-i="${i}">+ ${esc(r.n)}</button><button class="btn x" data-a="rdel" data-i="${i}" aria-label="Bỏ ${esc(r.n)} khỏi danh sách quen">×</button></span>`).join('')}${rs.length>1?'<button class="btn pri" data-a="raddall">Thêm tất cả</button>':''}</div>`:''}
+  <h2>Trong buổi</h2>${list.length?list.map(row).join(''):empty('Chưa có ai trong buổi','Nhập tên ở trên hoặc chọn từ danh sách quen.')}`}
+function vTk(M){const r=ranked();
+  const tb=r.length?`<div class="scroll"><table><thead><tr><th>#</th><th>Người chơi</th><th>Trận</th><th>Mục tiêu</th><th>Thắng</th>${S.draw?'<th>Hòa</th>':''}<th>Thua</th><th>Ghi</th><th>Bị ghi</th><th>Hiệu số</th></tr></thead><tbody>${r.map((p,i)=>{const d=p.pf-p.pa;return `<tr><td>${i+1}</td><td><b>${esc(p.name)}</b></td><td>${p.played}</td><td>${S.startAt?M[p.id].exp.toFixed(1):'–'}</td><td>${p.w}</td>${S.draw?`<td>${p.d}</td>`:''}<td>${p.l}</td><td>${p.pf}</td><td>${p.pa}</td><td>${d>0?'+':''}${d}</td></tr>`}).join('')}</tbody></table></div><div class="row" style="margin-top:12px"><button class="btn" data-a="copy">${I('copy')}Sao chép bảng xếp hạng</button></div>`:empty('Chưa có số liệu','Thêm người chơi và bắt đầu trận để xem bảng xếp hạng.');
+  const hs=S.hist.map((h,i)=>{const wa=h.s[0]>h.s[1];return `<div class="hi"><div class="row between"><small class="mut">Trận ${pad(h.no)} · ${U()} ${h.court} · ${hm(h.end)}</small>${i===0?`<button class="btn warn ${isArmed('undo')?'armed':''}" data-a="undo">${I('undo-2')}${isArmed('undo')?'Bấm lần nữa':'Hoàn tác'}</button>`:''}</div>
+    <div class="sc2"><span class="${wa?'win':''}">${h.n[0].map(esc).join(J())}</span><span class="num">${h.s[0]} – ${h.s[1]}</span><span class="${wa?'':'win'}">${h.n[1].map(esc).join(J())}</span></div></div>`}).join('');
+  return `<h1>Bảng xếp hạng</h1><p class="sub">${S.hist.length} trận đã xong · xếp theo ${S.draw?'điểm (thắng 3, hòa 1)':'số trận thắng'}, rồi hiệu số. “Mục tiêu” là số trận công bằng theo thời gian có mặt.</p>${tb}<h2>Lịch sử trận</h2>${hs||empty('Chưa có trận nào kết thúc','Kết quả hiện ở đây ngay sau khi nhập điểm.')}`}
+function vDk(){const names=[...new Set([...S.players.map(p=>p.name),...roster.map(r=>r.n)])].sort((a,b)=>a.localeCompare(b,'vi'));
+  const opt=names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  const F=S.k===1?[['MM','Nam gặp nam',''],['FF','Nữ gặp nữ',''],['MX','Nam gặp nữ','']]:S.k===2?[['MM','Đôi nam','nam + nam gặp nam + nam'],['FF','Đôi nữ','nữ + nữ gặp nữ + nữ'],['MX','Đôi hỗn hợp','mỗi đội một nam một nữ'],['LECH','Cho phép đội lệch','ví dụ nam + nam gặp nam + nữ']]:[['BAL','Cân bằng giới tính','số nữ hai đội chênh nhau không quá 1']];
+  const locked=S.court.some(c=>c.st==='play');
+  return `<h1>Điều kiện & cài đặt</h1><p class="sub">Thay đổi có hiệu lực ngay với các ${U().toLowerCase()} chưa bắt đầu.</p>
+  <section class="box"><h2>Kết nối nhóm</h2>${roomBox()}</section>
+  <section class="box"><h2>Môn thể thao</h2><label class="fl" style="display:grid;gap:4px;font-size:14px;color:var(--mut)">Môn<select id="sportsel" ${locked?'disabled':''} style="font-weight:600;color:var(--ink)">${Object.entries(SPORTS).map(([k,x])=>`<option value="${k}" ${S.sport===k?'selected':''}>${x.n} · ${x.k} đấu ${x.k}</option>`).join('')}</select></label>
+  <div class="set">${S.sport==='khac'?`<label>Tên môn<input id="sname" value="${esc(S.sname||'')}" maxlength="24" placeholder="Ví dụ: Bóng rổ 3x3"></label>`:''}
+  <div class="fl">Số người mỗi đội<div class="row"><button class="btn" data-a="k" data-d="-1" ${locked?'disabled':''} aria-label="Bớt người">−</button><b class="num big">${S.k}</b><button class="btn" data-a="k" data-d="1" ${locked?'disabled':''} aria-label="Thêm người">+</button></div></div>
+  <label>Điểm chạm (0 = không có)<input id="target" type="number" inputmode="numeric" min="0" max="99" value="${S.target}"></label>
+  <div class="fl">Gọi là<div class="seg">${['Sân','Bàn'].map(u=>`<button data-a="unit" data-v="${u}" class="${S.unit===u?'on':''}">${u}</button>`).join('')}</div></div>
+  <label class="ck" style="color:var(--ink)"><input type="checkbox" id="draw" ${S.draw?'checked':''}><span><b>Cho phép hòa</b><br><small class="mut">Xếp hạng tính thắng 3, hòa 1</small></span></label></div>
+  ${locked?'<p class="mut">Đang có trận diễn ra — đổi môn và số người mỗi đội sau khi các trận kết thúc.</p>':''}</section>
+
+  <section class="box"><h2>Đến muộn trong hạn</h2><div class="seg">${[0,15,30,45,60].map(v=>`<button data-a="grace" data-v="${v}" class="${S.grace===v?'on':''}">${v?v+' phút':'Không'}</button>`).join('')}</div><p class="mut">Đến muộn trong khoảng này được tính như có mặt từ đầu buổi, nên được ưu tiên bù trận. Muộn hơn thì mục tiêu tính theo thời gian thực có mặt. Người chưa đến hoặc đang nghỉ không bị tính thời gian.</p></section>
+  <section class="box"><h2>Thể thức</h2>${F.map(([k,l,d])=>`<label class="ck"><input type="checkbox" data-f="${k}" ${S.fmt[k]?'checked':''}><span><b>${l}</b><br><small class="mut">${d}</small></span></label>`).join('')}<p class="mut">Nếu hết phương án đúng thể thức, app nới điều kiện này và ghi chú trên ${U().toLowerCase()}.</p></section>
+  <section class="box"><h2>Luân phiên</h2>
+  <div class="set"><div class="fl">Nghỉ tối đa (trận liên tiếp)<div class="row"><button class="btn" data-a="rot" data-f2="maxRest" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxRest||'Tắt'}</b><button class="btn" data-a="rot" data-f2="maxRest" data-d="1" aria-label="Tăng">+</button></div></div>
+  <div class="fl">Đánh tối đa (trận liên tiếp)<div class="row"><button class="btn" data-a="rot" data-f2="maxStreak" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxStreak||'Tắt'}</b><button class="btn" data-a="rot" data-f2="maxStreak" data-d="1" aria-label="Tăng">+</button></div></div></div>
+  <div class="set"><div class="fl">Số trận tối đa mỗi người<div class="row"><button class="btn" data-a="cap" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxMatches||'Không'}</b><button class="btn" data-a="cap" data-d="1" aria-label="Tăng">+</button></div></div></div>
+  <p class="mut">Ai đã ngồi chờ đủ số trận này sẽ được xếp vào trận kế tiếp; ai đã đánh đủ số trận liền sẽ được nghỉ ít nhất 1 trận. Khi không đủ người để giữ cả hai điều kiện, app nới điều kiện và ghi chú trên ${U().toLowerCase()}. Chọn 0 để tắt. Ai đánh đủ số trận tối đa sẽ không được xếp thêm; có thể đặt riêng cho từng người ở tab Người chơi.</p></section>
+  <section class="box"><h2>Ghép đội</h2><div class="rf"><select id="ra" aria-label="Người thứ nhất"><option value="">Người 1</option>${opt}</select><select id="rb" aria-label="Người thứ hai"><option value="">Người 2</option>${opt}</select><select id="rt" aria-label="Loại"><option value="team">Không cùng đội</option><option value="opp">Không đối đầu</option></select><select id="rh" aria-label="Mức"><option value="1">Bắt buộc</option><option value="0">Ưu tiên</option></select><button class="btn pri" data-a="ruleadd">Thêm điều kiện</button></div>
+  ${S.rules.map(r=>`<div class="rule"><b>${esc(r.a)}</b><span class="mut">${r.type==='team'?'không cùng đội với':'không đối đầu với'}</span><b>${esc(r.b)}</b><span class="lvl ${r.hard?'h':''}">${r.hard?'Bắt buộc':'Ưu tiên'}</span><button class="btn" data-a="ruledel" data-id="${r.id}" aria-label="Xóa điều kiện">Xóa</button></div>`).join('')||'<p class="mut">Chưa có điều kiện nào.</p>'}
+  <p class="mut">Bắt buộc: tuyệt đối không vi phạm. Ưu tiên: hạn chế tối đa nhưng được linh hoạt khi hết phương án, để app không bị bế tắc. Lặp đồng đội và lặp đối thủ luôn được hạn chế tự động.</p></section>
+  <section class="box"><h2>Cách app chọn trận</h2><ol><li><b>Không vi phạm điều kiện bắt buộc</b>, không xếp người đang ở ${U().toLowerCase()} khác.</li><li><b>Cân bằng số trận</b> so với mục tiêu tính theo thời gian có mặt.</li><li><b>Cân bằng thời gian chờ</b>: chờ lâu hơn được ưu tiên.</li><li><b>Hạn chế lặp đồng đội</b>, rồi <b>lặp đối thủ</b>.</li><li><b>Thể thức và giới tính</b> theo thiết lập ở trên.</li></ol><p class="mut">${S.k<=2?`Mỗi lần lập trận, app duyệt toàn bộ các nhóm ${2*S.k} người trong nhóm ưu tiên và mọi cách chia đội, rồi chọn phương án điểm cao nhất.`:`Với đội ${S.k} người, app chọn ${2*S.k} người ưu tiên nhất, thử mọi cách chia hai đội, rồi đổi lần lượt với người ở hàng chờ cho tới khi không tìm được phương án tốt hơn.`} Không random.</p></section>
+  <section class="box"><h2>Buổi mới</h2><p class="mut">Xóa người chơi, trận và thống kê của buổi này. Giữ danh sách quen, điều kiện và cài đặt.</p><button class="btn warn ${isArmed('new')?'armed':''}" data-a="new">${isArmed('new')?'Bấm lần nữa để bắt đầu buổi mới':'Bắt đầu buổi mới'}</button></section>`}
+function theme(){const x=SPORTS[S.sport]||SPORTS.pickleball,r=document.documentElement.style;{const m=document.querySelector('meta[name=theme-color]');if(m)m.content=x.c}r.setProperty('--court',x.c);r.setProperty('--kit',x.s);r.setProperty('--ball',x.b);$('#sportchip').textContent=`${SN()} · ${S.k} đấu ${S.k}`;document.title='Xếp Trận · '+SN()}
+function render(){ensureCourts();theme();document.body.classList.toggle('viewer',!isHost());const M=metrics(),t=Date.now();
+  const n=k=>S.players.filter(p=>p.st===k).length;
+  $('#meta').innerHTML=`<span>${S.startAt?`Bắt đầu ${hm(S.startAt)} · ${Math.floor((t-S.startAt)/3600000)}h${pad(mins(t-S.startAt)%60)}′`:'Chưa bắt đầu'}</span><span>${n('in')} có mặt</span><span>${S.hist.length} trận</span><span id="sync">${syncLabel()}</span>`;
+  $('#view').innerHTML=tab==='nguoi'?vNguoi(M):tab==='tk'?vTk(M):tab==='dk'?vDk():vSan(M);
+  const cs=S.court.map(c=>c.st+(c.no||''));if(tab==='san'&&!joining){const els=document.querySelectorAll('.court');cs.forEach((v,i)=>{if(prevCS[i]&&prevCS[i]!==v&&els[i])els[i].classList.add('flash')})}prevCS=cs;
+  document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.v===tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
+function resText(){const a=sheet.a,b=sheet.b;return a===''||b===''?'Nhập điểm hai đội':a===b?(S.draw?`Hòa ${a} – ${b}`:'Điểm không được hòa'):`Đội ${a>b?'Xanh':'Đỏ'} thắng ${Math.max(a,b)} – ${Math.min(a,b)}`}
+function renderSheet(){const el=$('#sheet');if(!sheet){el.hidden=true;el.innerHTML='';return}const c=S.court[sheet.ci];
+  const ts=(k,cls,lbl,t)=>`<div class="ts ${cls}"><small>${lbl}</small><div>${t.map(nameOf).join(J())}</div><input type="number" inputmode="numeric" min="0" max="99" id="s-${k}" value="${sheet[k]}" placeholder="0" aria-label="Điểm ${lbl}"><div class="row"><button class="btn" data-a="sd" data-k="${k}" data-d="-1" aria-label="Trừ một">−</button><button class="btn" data-a="sd" data-k="${k}" data-d="1" aria-label="Cộng một">+</button>${S.target?`<button class="btn" data-a="s11" data-k="${k}">${S.target}</button>`:''}</div></div>`;
+  el.hidden=false;el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-label="Nhập điểm"><h2>${U()} ${sheet.ci+1} · Trận số ${pad(c.no)}</h2><div class="sc">${ts('a','x','ĐỘI XANH',c.t[0])}${ts('b','d','ĐỘI ĐỎ',c.t[1])}</div><p class="res" id="res">${resText()}</p><div class="row between"><button class="btn" data-a="sclose">Đóng</button><button class="btn pri" id="ssave" data-a="ssave">${I('check')}Lưu kết quả & lập trận mới</button></div></div>`;
+  updRes()}
+function updRes(){$('#res').textContent=resText();$('#ssave').disabled=sheet.a===''||sheet.b===''||(sheet.a===sheet.b&&!S.draw)}
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=b.dataset;
+  if(MUT.has(a)&&!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');return}
+  switch(a){
+  case 'tab':tab=d.v;LS.set('xt-tab',tab);render();{const v=$('#view');v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter')}try{scrollTo(0,0)}catch(err){}return;
+  case 'start':startMatch(+d.c);break;
+  case 'swap':{const c=S.court[+d.c];if(c.key)c.skip.push(c.key);propose(+d.c);if(c.st==='prop')toast('Đã đổi sang phương án tốt kế tiếp')}break;
+  case 'propose':propose(+d.c);if(S.court[+d.c].st!=='prop')toast(S.court[+d.c].msg);break;
+  case 'score':sheet={ci:+d.c,a:'',b:''};renderSheet();return;
+  case 'cancel':if(!arm('cancel'+d.c))return;{const c=S.court[+d.c];if(c.snap)for(const [id,v] of Object.entries(c.snap)){const p=P(id);if(p){p.streak=v[0];p.sat=v[1]}}c.snap=null;c.st='idle';c.t=null;refresh([])}break;
+  case 'arrive':setSt(d.id,'in');break;
+  case 'st':setSt(d.id,d.v);break;
+  case 'del':{if(onCourt(d.id)>=0){toast('Người này đang thi đấu');return}if(!arm('del'+d.id))return;S.players=S.players.filter(p=>p.id!==d.id);refresh([d.id])}break;
+  case 'g':addG=d.v;document.querySelectorAll('[data-a=g]').forEach(x=>x.classList.toggle('on',x.dataset.v===addG));return;
+  case 'radd':{const r=roster[+d.i];if(r)addPlayer(r.n,r.g)}break;
+  case 'raddall':roster.filter(r=>!S.players.some(p=>p.name===r.n)).forEach(r=>addPlayer(r.n,r.g));break;
+  case 'rdel':roster.splice(+d.i,1);break;
+  case 'courts':changeCourts(+d.d);break;
+  case 'cap':{S.maxMatches=Math.max(0,Math.min(99,(S.maxMatches||0)+ +d.d));reproposeAll()}break;
+  case 'rot':{const f=d.f2;S[f]=Math.max(0,Math.min(9,(S[f]||0)+ +d.d));reproposeAll()}break;
+  case 'sport':if(S.court.some(c=>c.st==='play'))return;applySport(S,d.v);reproposeAll();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`);break;
+  case 'k':{if(S.court.some(c=>c.st==='play'))return;const n=Math.min(6,Math.max(1,S.k+ +d.d));if(n===S.k)return;S.k=n;reproposeAll()}break;
+  case 'unit':S.unit=d.v;break;
+  case 'grace':S.grace=+d.v;break;
+  case 'ruleadd':addRule();break;
+  case 'ruledel':S.rules=S.rules.filter(r=>r.id!==d.id);reproposeAll();break;
+  case 'new':if(!arm('new'))return;newSession();break;
+  case 'undo':if(!arm('undo'))return;undo();break;
+  case 'copy':copySummary();return;
+  case 'mkroom':createRoom();return;
+  case 'join':joinRoom($('#rcode').value);return;
+  case 'invite':invite();return;
+  case 'leave':if(!arm('leave'))return;leaveRoom();return;
+  case 'rename':pending={next:rename,code:null};nameBox();return;
+  case 'role':if(!isOwner())return;if(d.v==='owner'&&!arm('own'+d.id))return;setRole(d.id,d.v);return;
+  case 'nmcancel':{const p=pending;pending=null;nameBox();if(p&&p.code&&!room){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}toast('Chưa vào phòng — cần nhập tên')}}return;
+  case 'sd':sheet[d.k]=Math.max(0,(sheet[d.k]===''?0:sheet[d.k])+ +d.d);renderSheet();return;
+  case 's11':sheet[d.k]=S.target;renderSheet();return;
+  case 'sclose':sheet=null;renderSheet();return;
+  case 'ssave':finish();sheet=null;renderSheet();break;
+  default:return}
+  save();render()});
+document.addEventListener('submit',e=>{if(e.target.id==='namef'){e.preventDefault();const v=$('#mename').value.trim().replace(/\s+/g,' ');
+    if(v.length<2){$('#nmerr').textContent='Nhập tên ít nhất 2 ký tự';return}
+    me=v.slice(0,24);LS.set('xt-me',me);const p=pending;pending=null;nameBox();if(p)p.next();return}
+  if(e.target.id!=='addf')return;e.preventDefault();if(addPlayer($('#nm').value,addG)){save();render();const i=$('#nm');if(i)i.focus()}});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset&&t.dataset.cap){if(!isHost()){render();return}const p=P(t.dataset.cap);if(p){p.cap=+t.value||0;refresh([p.id]);save();render()}return}
+  if(t.id==='sportsel'){if(S.court.some(c=>c.st==='play')){render();return}applySport(S,t.value);reproposeAll();save();render();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`);return}
+  if(t.id==='draw'){S.draw=t.checked;save();render();return}
+  if(t.id==='target'){S.target=Math.max(0,Math.min(99,Math.floor(+t.value)||0));save();render();return}
+  if(t.id==='sname'){S.sname=t.value.trim().slice(0,24)||'Môn khác';save();render();return}if(t.dataset&&t.dataset.f){S.fmt[t.dataset.f]=t.checked;reproposeAll();save();render()}});
+document.addEventListener('input',e=>{const t=e.target;if(sheet&&(t.id==='s-a'||t.id==='s-b')){sheet[t.id.slice(2)]=t.value===''?'':Math.max(0,Math.floor(+t.value));updRes()}});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'){sheet=null;renderSheet()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet){sheet=null;renderSheet()}});
+setInterval(()=>{const ae=document.activeElement;if(!sheet&&!(ae&&ae.matches('input,select')))render()},15000);
+ensureCourts();refresh([]);LS.set('xt-state',S);render();
+function fromHash(){const m=location.hash.slice(1).match(/^([A-Za-z0-9]{6})$/);return m?m[1].toUpperCase():null}
+if(sb){const h=fromHash();if(h)joinRoom(h);else if(room){const r=room;room=null;joinRoom(r)}}
+else room=null;
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+window.addEventListener('hashchange',()=>{const h=fromHash();if(sb&&h&&h!==room)joinRoom(h)});
+}
+</script>
+</body></html>
