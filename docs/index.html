@@ -185,9 +185,10 @@ function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX
 function seed(){const s=blank(),t=Date.now();s.sample=true;
   SAMPLE.forEach(([n,g],i)=>{const p=mkP(n,g);if(i<6){p.st='in';p.arr=t-(20-i)*60000;p.since=p.arr}s.players.push(p)});
   s.rules=[{id:uid(),a:'Vương',b:'Linh',type:'team',hard:true},{id:uid(),a:'Béo',b:'Bốp',type:'team',hard:true}];return s}
-let S=LS.get('xt-state',null)||LS.get('pbs-state',null);if(!S||!Array.isArray(S.players))S=seed();fix(S);
+let S=LS.get('xt-state',null)||LS.get('pbs-state',null);if(!S||!Array.isArray(S.players)||(S.sample&&!S.startAt&&!(S.hist||[]).length))S=blank();fix(S);
 const U=()=>S.unit,SN=()=>S.sname||SPORTS[S.sport].n,J=()=>S.k>=3?', ':' + ';
-let roster=LS.get('xt-roster',null)||LS.get('pbs-roster',null)||SAMPLE.map(([n,g])=>({n,g}));
+let roster=LS.get('xt-roster',null)||LS.get('pbs-roster',null)||[];
+if(roster.length===SAMPLE.length&&roster.every((r,i)=>r.n===SAMPLE[i][0])){roster=[];LS.set('xt-roster',roster)}
 let tab=LS.get('xt-tab','san'),armed={k:null,t:0},sheet=null,addG='M';
 const save=()=>{LS.set('xt-state',S);LS.set('xt-roster',roster);if(typeof room!=='undefined'&&room&&isHost())queuePush()};
 const P=id=>S.players.find(p=>p.id===id);

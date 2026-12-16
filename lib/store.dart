@@ -71,9 +71,11 @@ class AppController extends ChangeNotifier {
     final raw = _prefs.getString('xt-state');
     SessionState st;
     try {
-      st = raw == null ? SessionState.sample(nowMs()) : SessionState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      st = raw == null ? SessionState() : SessionState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      // Dữ liệu mẫu từ bản cũ, chưa chơi trận nào: bỏ đi để bắt đầu trống
+      if (st.sample && st.startAt == null && st.hist.isEmpty) st = SessionState();
     } catch (_) {
-      st = SessionState.sample(nowMs());
+      st = SessionState();
     }
     engine = Engine(st);
     engine.ensureCourts();
@@ -82,8 +84,6 @@ class AppController extends ChangeNotifier {
     final r = _prefs.getString('xt-roster');
     if (r != null) {
       roster = (jsonDecode(r) as List).map((e) => RosterEntry(e['n'] as String, e['g'] as String)).toList();
-    } else {
-      roster = s.players.map((p) => RosterEntry(p.name, p.g)).toList();
     }
     me = _prefs.getString('xt-me') ?? '';
     myId = _prefs.getString('xt-id') ?? _uuid();
