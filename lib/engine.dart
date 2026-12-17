@@ -186,7 +186,7 @@ class SessionState {
     this.no = 0,
     this.k = 2,
     this.target = 11,
-    this.maxRest = 3,
+    this.maxRest = -1,
     this.maxStreak = 2,
     this.maxMatches = 0,
     Map<String, bool>? fmt,
@@ -250,7 +250,8 @@ class SessionState {
       courts: j['courts'] == null ? 1 : _i0(j['courts']),
       grace: j['grace'] == null ? 15 : _i0(j['grace']),
       no: _i0(j['no']),
-      maxRest: j['maxRest'] == null ? 3 : _i0(j['maxRest']),
+      // Bản cũ mặc định nghỉ tối đa 3 (đếm kiểu cũ): chuyển sang Tự động
+      maxRest: j['maxRest'] == null || (j['restV2'] != true && _i0(j['maxRest']) == 3) ? -1 : _i0(j['maxRest']),
       maxStreak: j['maxStreak'] == null ? 2 : _i0(j['maxStreak']),
       maxMatches: _i0(j['maxMatches']),
       fmt: fmt,
@@ -284,7 +285,7 @@ class SessionState {
         'hist': hist.map((h) => h.toJson()).toList(),
         'pc': pc, 'oc': oc, 'no': no, 'sample': sample,
         'sport': sport, 'k': k, 'unit': unit, 'target': target, 'draw': draw, 'sname': sname,
-        'maxRest': maxRest, 'maxStreak': maxStreak, 'maxMatches': maxMatches, 'by': by,
+        'maxRest': maxRest, 'restV2': true, 'maxStreak': maxStreak, 'maxMatches': maxMatches, 'by': by,
       };
 }
 
@@ -349,7 +350,18 @@ class Engine {
     return m;
   }
 
-  bool mustPlay(Player p) => s.maxRest > 0 && p.sat >= s.maxRest;
+  // Nghỉ tối đa: đếm số trận đã bắt đầu kể từ lần cuối người đó vào sân (tính cả trận ở sân khác).
+  // Tự động (-1): n người có thể xếp, mỗi trận g = 2k người -> trung bình chờ n/g − 1 trận.
+  // Mức thấp nhất làm được là ⌈n/g⌉ − 1 nhưng khi đó cùng một nhóm phải gặp nhau liên tục;
+  // Tự động chọn ⌈n/g⌉: chờ ít nhất mà vẫn đổi được đồng đội, đối thủ.
+  int get eligibleCount => s.players.where((p) => p.st == 'in' && !capped(p)).length;
+  int get restMin => max(0, (eligibleCount / (2 * s.k)).ceil() - 1);
+  int get restAuto => max(1, (eligibleCount / (2 * s.k)).ceil());
+  int get restLimit => s.maxRest < 0 ? restAuto : s.maxRest;
+  bool mustPlay(Player p) {
+    final r = restLimit;
+    return r > 0 && p.sat >= r;
+  }
   bool tired(Player p) => s.maxStreak > 0 && p.streak >= s.maxStreak;
 
   /// Số trận tối đa của một người: mức riêng nếu có, không thì mức chung; 0 = không giới hạn.
@@ -660,10 +672,10 @@ class Engine {
         snap[p.id] = [p.streak, p.sat];
         p.streak++;
         p.sat = 0;
-      } else if (p.st == 'in' && onCourt(p.id) < 0 && !capped(p)) {
+      } else if (p.st == 'in' && !capped(p)) {
         snap[p.id] = [p.streak, p.sat];
         p.sat++;
-        p.streak = 0;
+        if (onCourt(p.id) < 0) p.streak = 0;
       }
     }
     c.snap = snap;
@@ -846,7 +858,7 @@ class Engine {
   }
 
   void setRotation({int? maxRest, int? maxStreak}) {
-    if (maxRest != null) s.maxRest = maxRest.clamp(0, 9);
+    if (maxRest != null) s.maxRest = maxRest.clamp(-1, 9);
     if (maxStreak != null) s.maxStreak = maxStreak.clamp(0, 9);
     reproposeAll();
   }

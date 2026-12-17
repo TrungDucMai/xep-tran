@@ -128,7 +128,7 @@ ol{padding-left:22px;margin:0}ol li{margin:6px 0}
 .mems{display:grid;gap:8px;margin:12px 0}.mem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:8px;vertical-align:1px}.dot.on{background:#2fb36b}
 .viewer .court footer,.viewer #addf,.viewer [data-a=radd],.viewer [data-a=rdel],.viewer [data-a=raddall],.viewer [data-a=del],.viewer .rf,.viewer [data-a=ruledel],.viewer [data-a=cap],.viewer [data-cap],.viewer [data-a=courts],.viewer [data-a=rot],.viewer [data-a=k],.viewer [data-a=new],.viewer [data-a=undo]{display:none}
-.viewer [data-a=st],.viewer [data-a=arrive],.viewer [data-a=grace],.viewer [data-a=unit],.viewer #sportsel,.viewer [data-f],.viewer #draw,.viewer #target,.viewer #sname{pointer-events:none}
+.viewer [data-a=st],.viewer [data-a=arrive],.viewer [data-a=grace],.viewer [data-a=unit],.viewer #sportsel,.viewer #restsel,.viewer [data-f],.viewer #draw,.viewer #target,.viewer #sname{pointer-events:none}
 .sport{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:2px 10px;font:600 14px "Be Vietnam Pro",sans-serif;min-height:32px;cursor:pointer}
 .sports{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:8px}
 .sports button{min-height:64px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 15px "Be Vietnam Pro",sans-serif;cursor:pointer;display:grid;gap:2px;place-items:center;padding:6px}
@@ -180,8 +180,8 @@ const SPORTS={
   khac:{n:'Môn khác',k:2,u:'Sân',tg:0,dr:false,c:'#4a4f8c',s:'#2f3360',b:'#f3d23b',st:'net'}};
 function mkP(name,g){return{id:uid(),name,g,st:'wait',arr:null,acc:0,since:null,credit:0,played:0,w:0,l:0,d:0,pf:0,pa:0,lastEnd:null,streak:0,sat:0,cap:0}}
 function applySport(s,key){const x=SPORTS[key]||SPORTS.pickleball;s.sport=key;s.k=x.k;s.unit=x.u;s.target=x.tg;s.draw=x.dr;if(key!=='khac')s.sname=x.n}
-function fix(s){if(!s.sport)applySport(s,'pickleball');if(s.fmt.BAL===undefined)s.fmt.BAL=true;if(s.maxRest===undefined)s.maxRest=3;if(s.maxMatches===undefined)s.maxMatches=0;if(s.maxStreak===undefined)s.maxStreak=2;s.players.forEach(p=>{if(p.d===undefined)p.d=0;if(p.streak===undefined)p.streak=0;if(p.sat===undefined)p.sat=0;if(p.cap===undefined)p.cap=0});return s}
-function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX:true,LECH:true,BAL:true},players:[],rules:[],court:[],hist:[],pc:{},oc:{},no:0,sample:false,maxRest:3,maxStreak:2,maxMatches:0};s.courts=1;applySport(s,'pickleball');return s}
+function fix(s){if(!s.sport)applySport(s,'pickleball');if(s.fmt.BAL===undefined)s.fmt.BAL=true;if(s.maxRest===undefined)s.maxRest=-1;if(!s.restV2){if(s.maxRest===3)s.maxRest=-1;s.restV2=true}if(s.maxMatches===undefined)s.maxMatches=0;if(s.maxStreak===undefined)s.maxStreak=2;s.players.forEach(p=>{if(p.d===undefined)p.d=0;if(p.streak===undefined)p.streak=0;if(p.sat===undefined)p.sat=0;if(p.cap===undefined)p.cap=0});return s}
+function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX:true,LECH:true,BAL:true},players:[],rules:[],court:[],hist:[],pc:{},oc:{},no:0,sample:false,maxRest:-1,restV2:true,maxStreak:2,maxMatches:0};s.courts=1;applySport(s,'pickleball');return s}
 function seed(){const s=blank(),t=Date.now();s.sample=true;
   SAMPLE.forEach(([n,g],i)=>{const p=mkP(n,g);if(i<6){p.st='in';p.arr=t-(20-i)*60000;p.since=p.arr}s.players.push(p)});
   s.rules=[{id:uid(),a:'Vương',b:'Linh',type:'team',hard:true},{id:uid(),a:'Béo',b:'Bốp',type:'team',hard:true}];return s}
@@ -297,7 +297,15 @@ function metrics(){const t=Date.now(),M={};let sT=0,sP=0;
     m.wait=p.st==='in'?(t-Math.max(p.lastEnd||0,p.since||t))/60000:0}
   return M}
 /* Luân phiên: sat = số trận liên tiếp phải ngồi chờ, streak = số trận liên tiếp đã đánh */
-const mustPlay=p=>S.maxRest>0&&p.sat>=S.maxRest;
+/* Nghỉ tối đa: đếm số trận đã bắt đầu kể từ lần cuối người đó vào sân (đánh số trận theo thứ tự bắt đầu).
+   Tự động (-1): với n người có thể xếp, mỗi trận dùng g = 2k người, nên trung bình mỗi người chờ n/g − 1 trận.
+   Mức thấp nhất làm được là ⌈n/g⌉ − 1, nhưng khi đó cùng một nhóm phải gặp nhau liên tục;
+   Tự động chọn ⌈n/g⌉: ít chờ nhất mà vẫn đủ chỗ để thay đổi đồng đội, đối thủ. */
+const eligibleN=()=>S.players.filter(p=>p.st==='in'&&!capped(p)).length;
+const restMin=()=>Math.max(0,Math.ceil(eligibleN()/(2*S.k))-1);
+const restAuto=()=>Math.max(1,Math.ceil(eligibleN()/(2*S.k)));
+const restLimit=()=>S.maxRest<0?restAuto():S.maxRest;
+const mustPlay=p=>{const r=restLimit();return r>0&&p.sat>=r};
 const tired=p=>S.maxStreak>0&&p.streak>=S.maxStreak;
 /* Số trận tối đa: riêng từng người (cap) nếu có, không thì theo mức chung (maxMatches); 0 = không giới hạn */
 const capOf=p=>p.cap>0?p.cap:(S.maxMatches||0);
@@ -362,7 +370,7 @@ function startMatch(ci){const c=S.court[ci];if(c.st!=='prop')return;const t=Date
   if(!S.startAt){S.startAt=t;S.players.forEach(p=>{p.acc=0;p.credit=0;if(p.st==='in')p.since=t})}
   const ids=c.t.flat();c.snap={};
   S.players.forEach(p=>{if(ids.includes(p.id)){c.snap[p.id]=[p.streak,p.sat];p.streak++;p.sat=0}
-    else if(p.st==='in'&&onCourt(p.id)<0&&!capped(p)){c.snap[p.id]=[p.streak,p.sat];p.sat++;p.streak=0}});
+    else if(p.st==='in'&&!capped(p)){c.snap[p.id]=[p.streak,p.sat];p.sat++;if(onCourt(p.id)<0)p.streak=0}});
   c.st='play';c.startAt=t;c.no=++S.no;c.skip=[];S.court.forEach((d,i)=>{if(d.st==='idle')propose(i)})}
 function finish(){const ci=sheet.ci,c=S.court[ci],sa=+sheet.a,sb=+sheet.b;if(sheet.a===''||sheet.b===''||(sa===sb&&!S.draw)||c.st!=='play')return;
   const t=Date.now(),[A,B]=c.t,nm=id=>P(id)?P(id).name:'?';
@@ -452,9 +460,10 @@ function vDk(){const names=[...new Set([...S.players.map(p=>p.name),...roster.ma
   <section class="box"><h2>Đến muộn trong hạn</h2><div class="seg">${[0,15,30,45,60].map(v=>`<button data-a="grace" data-v="${v}" class="${S.grace===v?'on':''}">${v?v+' phút':'Không'}</button>`).join('')}</div><p class="mut">Đến muộn trong khoảng này được tính như có mặt từ đầu buổi, nên được ưu tiên bù trận. Muộn hơn thì mục tiêu tính theo thời gian thực có mặt. Người chưa đến hoặc đang nghỉ không bị tính thời gian.</p></section>
   <section class="box"><h2>Thể thức</h2>${F.map(([k,l,d])=>`<label class="ck"><input type="checkbox" data-f="${k}" ${S.fmt[k]?'checked':''}><span><b>${l}</b><br><small class="mut">${d}</small></span></label>`).join('')}<p class="mut">Nếu hết phương án đúng thể thức, app nới điều kiện này và ghi chú trên ${U().toLowerCase()}.</p></section>
   <section class="box"><h2>Luân phiên</h2>
-  <div class="set"><div class="fl">Nghỉ tối đa (trận liên tiếp)<div class="row"><button class="btn" data-a="rot" data-f2="maxRest" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxRest||'Tắt'}</b><button class="btn" data-a="rot" data-f2="maxRest" data-d="1" aria-label="Tăng">+</button></div></div>
+  <div class="set"><div class="fl">Nghỉ tối đa (trận liên tiếp)<select id="restsel" aria-label="Nghỉ tối đa" style="font-weight:600;color:var(--ink)"><option value="-1" ${S.maxRest<0?'selected':''}>Tự động${eligibleN()>=2*S.k?` — ${restAuto()} trận`:''}</option><option value="0" ${S.maxRest===0?'selected':''}>Tắt</option>${[1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}" ${S.maxRest===n?'selected':''}>${n} trận</option>`).join('')}</select></div>
   <div class="fl">Đánh tối đa (trận liên tiếp)<div class="row"><button class="btn" data-a="rot" data-f2="maxStreak" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxStreak||'Tắt'}</b><button class="btn" data-a="rot" data-f2="maxStreak" data-d="1" aria-label="Tăng">+</button></div></div></div>
   <div class="set"><div class="fl">Số trận tối đa mỗi người<div class="row"><button class="btn" data-a="cap" data-d="-1" aria-label="Giảm">−</button><b class="num big">${S.maxMatches||'Không'}</b><button class="btn" data-a="cap" data-d="1" aria-label="Tăng">+</button></div></div></div>
+  <p class="mut">${eligibleN()>=2*S.k?`Với ${eligibleN()} người đang có mặt, mỗi trận ${2*S.k} người, nên mỗi người phải chờ trung bình khoảng ${Math.max(0,eligibleN()/(2*S.k)-1).toFixed(1).replace('.0','')} trận. Mức thấp nhất làm được là ${restMin()} trận, nhưng khi đó cùng một nhóm phải gặp nhau liên tục. <b>Tự động</b> chọn ${restAuto()} trận: chờ ít nhất mà vẫn đổi được đồng đội và đối thủ.${S.maxRest>0&&S.maxRest<restAuto()?` <span class="hot">Mức ${S.maxRest} đang thấp hơn Tự động — sẽ phải gặp lại đối thủ nhiều.</span>`:''}`:'Chưa đủ người có mặt để tính mức nghỉ tự động.'} Số trận nghỉ được đếm theo thứ tự các trận bắt đầu, tính cả trận ở sân khác.</p>
   <p class="mut">Ai đã ngồi chờ đủ số trận này sẽ được xếp vào trận kế tiếp; ai đã đánh đủ số trận liền sẽ được nghỉ ít nhất 1 trận. Khi không đủ người để giữ cả hai điều kiện, app nới điều kiện và ghi chú trên ${U().toLowerCase()}. Chọn 0 để tắt. Ai đánh đủ số trận tối đa sẽ không được xếp thêm; có thể đặt riêng cho từng người ở tab Người chơi.</p></section>
   <section class="box"><h2>Ghép đội</h2><div class="rf"><select id="ra" aria-label="Người thứ nhất"><option value="">Người 1</option>${opt}</select><select id="rb" aria-label="Người thứ hai"><option value="">Người 2</option>${opt}</select><select id="rt" aria-label="Loại"><option value="team">Không cùng đội</option><option value="opp">Không đối đầu</option></select><select id="rh" aria-label="Mức"><option value="1">Bắt buộc</option><option value="0">Ưu tiên</option></select><button class="btn pri" data-a="ruleadd">Thêm điều kiện</button></div>
   ${S.rules.map(r=>`<div class="rule"><b>${esc(r.a)}</b><span class="mut">${r.type==='team'?'không cùng đội với':'không đối đầu với'}</span><b>${esc(r.b)}</b><span class="lvl ${r.hard?'h':''}">${r.hard?'Bắt buộc':'Ưu tiên'}</span><button class="btn" data-a="ruledel" data-id="${r.id}" aria-label="Xóa điều kiện">Xóa</button></div>`).join('')||'<p class="mut">Chưa có điều kiện nào.</p>'}
@@ -522,6 +531,7 @@ document.addEventListener('submit',e=>{if(e.target.id==='namef'){e.preventDefaul
   if(e.target.id!=='addf')return;e.preventDefault();if(addPlayer($('#nm').value,addG)){save();render();const i=$('#nm');if(i)i.focus()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset&&t.dataset.cap){if(!isHost()){render();return}const p=P(t.dataset.cap);if(p){p.cap=+t.value||0;refresh([p.id]);save();render()}return}
+  if(t.id==='restsel'){if(!isHost()){render();return}S.maxRest=+t.value;reproposeAll();save();render();return}
   if(t.id==='sportsel'){if(S.court.some(c=>c.st==='play')){render();return}applySport(S,t.value);reproposeAll();save();render();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`);return}
   if(t.id==='draw'){S.draw=t.checked;save();render();return}
   if(t.id==='target'){S.target=Math.max(0,Math.min(99,Math.floor(+t.value)||0));save();render();return}

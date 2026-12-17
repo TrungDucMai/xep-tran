@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -300,14 +302,20 @@ class _SettingsTabState extends State<SettingsTab> {
         _box('Luân phiên', [
           Row(children: [
             const Expanded(child: Text('Nghỉ tối đa (trận liên tiếp)')),
-            Stepper2(
-              value: s.maxRest,
-              enabled: edit,
-              zeroLabel: 'Tắt',
-              onChanged: (d) => c.act((e) {
-                e.setRotation(maxRest: e.s.maxRest + d);
-                return null;
-              }),
+            DropdownButton<int>(
+              value: s.maxRest.clamp(-1, 9),
+              items: [
+                DropdownMenuItem(
+                    value: -1, child: Text(e.eligibleCount >= 2 * s.k ? 'Tự động — ${e.restAuto} trận' : 'Tự động')),
+                const DropdownMenuItem(value: 0, child: Text('Tắt')),
+                for (var n = 1; n <= 9; n++) DropdownMenuItem(value: n, child: Text('$n trận')),
+              ],
+              onChanged: edit
+                  ? (v) => c.act((e) {
+                        e.setRotation(maxRest: v ?? -1);
+                        return null;
+                      })
+                  : null,
             ),
           ]),
           const SizedBox(height: 8),
@@ -336,6 +344,12 @@ class _SettingsTabState extends State<SettingsTab> {
               }),
             ),
           ]),
+          _hint(e.eligibleCount >= 2 * s.k
+              ? 'Với ${e.eligibleCount} người đang có mặt, mỗi trận ${2 * s.k} người, mỗi người phải chờ trung bình khoảng '
+                  '${max(0.0, e.eligibleCount / (2 * s.k) - 1).toStringAsFixed(1)} trận. Mức thấp nhất làm được là ${e.restMin} trận, '
+                  'nhưng khi đó cùng một nhóm phải gặp nhau liên tục. Tự động chọn ${e.restAuto} trận: chờ ít nhất mà vẫn đổi được đồng đội và đối thủ.'
+                  '${s.maxRest > 0 && s.maxRest < e.restAuto ? ' Mức ${s.maxRest} đang thấp hơn Tự động — sẽ phải gặp lại đối thủ nhiều.' : ''}'
+              : 'Chưa đủ người có mặt để tính mức nghỉ tự động.'),
           _hint('Ai đã ngồi chờ đủ số trận này sẽ được xếp vào trận kế tiếp; ai đã đánh đủ số trận liền sẽ được nghỉ ít nhất 1 trận. '
               'Khi không đủ người để giữ cả hai điều kiện, app nới điều kiện và ghi chú trên $unit. Chọn 0 để tắt. '
               'Ai đánh đủ số trận tối đa sẽ không được xếp thêm; có thể đặt riêng cho từng người ở tab Người chơi.'),

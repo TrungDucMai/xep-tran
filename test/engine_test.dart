@@ -74,7 +74,7 @@ void main() {
       expect(s.court.first.t!.expand((x) => x).length, 4);
       expect(s.rules.length, 2);
       expect(s.sport, 'pickleball');
-      expect(s.maxRest, 3);
+      expect(s.maxRest, -1); // bản cũ đặt 3 -> chuyển sang Tự động
       expect(s.maxStreak, 2);
       expect(s.players.firstWhere((p) => p.name == 'Béo').streak, 2);
     });
@@ -97,11 +97,11 @@ void main() {
 
   group('Chia trận công bằng', () {
     for (final c in [(6, 1), (7, 1), (8, 1), (10, 1), (10, 2), (12, 2), (16, 2)]) {
-      test('${c.$1} người, ${c.$2} sân: số trận chênh tối đa 1, nghỉ ≤ 3, đánh liền ≤ 2', () {
+      test('${c.$1} người, ${c.$2} sân: số trận chênh tối đa 1, nghỉ ≤ mức tự động, đánh liền ≤ 2', () {
         final r = simulate(c.$1, c.$2);
         expect(r.doubleBooked, isFalse, reason: 'không ai ở hai sân cùng lúc');
         expect(r.spread, lessThanOrEqualTo(1), reason: 'số trận: ${r.played}');
-        expect(r.maxSat, lessThanOrEqualTo(3));
+        expect(r.maxSat, lessThanOrEqualTo(r.e.restLimit));
         expect(r.maxStreak, lessThanOrEqualTo(2));
       });
     }
@@ -178,6 +178,26 @@ void main() {
       final r = simulate(6, 2, sport: 'pingpong', matches: 20);
       expect(r.doubleBooked, isFalse);
       expect(r.spread, lessThanOrEqualTo(1));
+    });
+  });
+
+  group('Nghỉ tối đa tự động', () {
+    test('mức tự động theo số người: 8 người 2 đấu 2 = 2, 16 người = 4, 20 người = 5', () {
+      for (final c in [(8, 2), (16, 4), (20, 5)]) {
+        final e = Engine(SessionState(), clock: () => 1700000000000);
+        e.ensureCourts();
+        for (var i = 0; i < c.$1; i++) {
+          e.addPlayer('P$i', 'M');
+        }
+        expect(e.restAuto, c.$2);
+        expect(e.restMin, c.$2 - 1);
+      }
+    });
+
+    test('16 người 2 sân: tự động giữ nghỉ ≤ 4 trận, không lặp đồng đội', () {
+      final r = simulate(16, 2, matches: 16);
+      expect(r.maxSat, lessThanOrEqualTo(4));
+      expect(r.spread, 0);
     });
   });
 
