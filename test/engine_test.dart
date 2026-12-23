@@ -306,5 +306,44 @@ void main() {
       e.changeCourts(-1);
       expect(e.s.court.length, 1);
     });
+  
+  group('Người trong phòng', () {
+    test('tự thêm mỗi thành viên một lần, xóa rồi không thêm lại', () {
+      final e = Engine(SessionState(), clock: () => 1700000000000);
+      e.ensureCourts();
+      expect(e.addMember('m1', 'Trung', 'M'), 'Trung');
+      expect(e.addMember('m2', 'Bích', 'F'), 'Bích');
+      expect(e.addMember('m1', 'Trung', 'M'), isNull);
+      expect(e.s.players.map((p) => '${p.name}:${p.g}:${p.mid}:${p.st}').toList(),
+          ['Trung:M:m1:in', 'Bích:F:m2:in']);
+      e.deletePlayer(e.s.players.first.id);
+      expect(e.s.seen, containsAll(['m1', 'm2']));
+      expect(e.s.players.length, 1);
+    });
+
+    test('trùng tên: gắn vào người chơi chưa liên kết, hoặc thêm số', () {
+      final e = Engine(SessionState(), clock: () => 1700000000000);
+      e.ensureCourts();
+      e.addPlayer('Lan', 'F');
+      expect(e.addMember('m1', 'lan', 'F'), isNull);
+      expect(e.s.players.single.mid, 'm1');
+      expect(e.addMember('m2', 'Lan', null), 'Lan 2');
+      expect(e.s.players.last.g, 'M');
+    });
+
+    test('đổi giới tính và giữ dữ liệu khi lưu/đọc', () {
+      final e = Engine(SessionState(), clock: () => 1700000000000);
+      e.ensureCourts();
+      e.addMember('m1', 'Trung', 'M');
+      e.setGender(e.s.players.first.id, 'F');
+      e.s.autoAdd = false;
+      final back = SessionState.fromJson(jsonDecode(jsonEncode(e.s.toJson())) as Map<String, dynamic>);
+      expect(back.players.first.g, 'F');
+      expect(back.players.first.mid, 'm1');
+      expect(back.seen, ['m1']);
+      expect(back.autoAdd, isFalse);
+      expect(SessionState.fromJson({}).autoAdd, isTrue);
+    });
   });
+});
 }

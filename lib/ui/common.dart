@@ -30,24 +30,26 @@ Future<bool> confirm(BuildContext context, String title, String message,
   return r ?? false;
 }
 
-Future<String?> askName(BuildContext context, {String initial = '', String? code}) => showDialog<String>(
+/// Hỏi tên và giới tính. Trả về (tên, 'M' | 'F').
+Future<(String, String)?> askName(BuildContext context, {String initial = '', String initialG = '', String? code}) =>
+    showDialog<(String, String)>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _NameDialog(initial: initial, code: code),
+      builder: (_) => _NameDialog(initial: initial, initialG: initialG, code: code),
     );
 
 /// Bắt buộc có tên trước khi tạo hoặc vào phòng.
 Future<bool> ensureName(BuildContext context, AppController c, {String? code}) async {
-  if (c.me.isNotEmpty) return true;
-  final n = await askName(context, code: code);
+  if (c.me.isNotEmpty && c.myG.isNotEmpty) return true;
+  final n = await askName(context, initial: c.me, initialG: c.myG, code: code);
   if (n == null) return false;
-  c.setMe(n);
+  c.setMe(n.$1, n.$2);
   return true;
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.initial, this.code});
-  final String initial;
+  const _NameDialog({required this.initial, required this.initialG, this.code});
+  final String initial, initialG;
   final String? code;
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -55,7 +57,8 @@ class _NameDialog extends StatefulWidget {
 
 class _NameDialogState extends State<_NameDialog> {
   late final TextEditingController _c = TextEditingController(text: widget.initial);
-  String? _err;
+  late String _g = widget.initialG;
+  String? _err, _gErr;
 
   void _submit() {
     final v = _c.text.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -63,7 +66,11 @@ class _NameDialogState extends State<_NameDialog> {
       setState(() => _err = 'Nhập tên ít nhất 2 ký tự');
       return;
     }
-    Navigator.pop(context, v);
+    if (_g != 'M' && _g != 'F') {
+      setState(() => _gErr = 'Chọn Nam hoặc Nữ');
+      return;
+    }
+    Navigator.pop(context, (v, _g));
   }
 
   @override
@@ -82,7 +89,8 @@ class _NameDialogState extends State<_NameDialog> {
         children: [
           Text(
             '${widget.code != null ? 'Bạn sắp vào phòng ${widget.code}. ' : ''}'
-            'Tên này hiện cho mọi người trong phòng, để biết ai đang online và ai vừa cập nhật.',
+            'Tên này hiện cho mọi người trong phòng và được tự thêm vào danh sách chơi; '
+            'giới tính dùng để ghép đội đôi nam, đôi nữ, hỗn hợp.',
           ),
           const SizedBox(height: 12),
           TextField(
@@ -93,6 +101,21 @@ class _NameDialogState extends State<_NameDialog> {
             decoration: InputDecoration(labelText: 'Tên của bạn', errorText: _err),
             onSubmitted: (_) => _submit(),
           ),
+          SegmentedButton<String>(
+            segments: const [ButtonSegment(value: 'M', label: Text('Nam')), ButtonSegment(value: 'F', label: Text('Nữ'))],
+            selected: {if (_g.isNotEmpty) _g},
+            emptySelectionAllowed: true,
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() {
+              if (v.isNotEmpty) _g = v.first;
+              _gErr = null;
+            }),
+          ),
+          if (_gErr != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_gErr!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13)),
+            ),
         ],
       ),
       actions: [

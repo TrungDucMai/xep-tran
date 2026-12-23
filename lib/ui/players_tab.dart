@@ -41,6 +41,7 @@ class _PlayersTabState extends State<PlayersTab> {
     const order = {'in': 0, 'rest': 1, 'wait': 2, 'out': 3};
     final list = [...s.players]..sort((a, b) => (order[a.st] ?? 9).compareTo(order[b.st] ?? 9));
     final roster = ctrl.roster.where((r) => !s.players.any((p) => p.name == r.n)).toList();
+    final inRoom = ctrl.membersNotPlaying;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -71,6 +72,27 @@ class _PlayersTabState extends State<PlayersTab> {
             const SizedBox(width: 8),
             FilledButton.icon(onPressed: _add, icon: const Icon(Icons.person_add_alt), label: const Text('Thêm')),
           ]),
+          if (ctrl.room != null) ...[
+            const SectionTitle('Người trong phòng'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: s.autoAdd,
+              onChanged: ctrl.setAutoAdd,
+              title: const Text('Ai vào phòng thì tự thêm vào danh sách chơi'),
+            ),
+            if (inRoom.isEmpty)
+              Text('Mọi người trong phòng đều đã có trong buổi.', style: TextStyle(color: cs.onSurfaceVariant))
+            else
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final mb in inRoom) ActionChip(label: Text('+ ${mb.name}'), onPressed: () => ctrl.addMembers([mb])),
+                if (inRoom.length > 1)
+                  ActionChip(
+                    avatar: const Icon(Icons.group_add_outlined, size: 18),
+                    label: const Text('Thêm tất cả'),
+                    onPressed: () => ctrl.addMembers(inRoom),
+                  ),
+              ]),
+          ],
           if (roster.isNotEmpty) ...[
             const SectionTitle('Danh sách quen'),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -109,14 +131,27 @@ class _PlayersTabState extends State<PlayersTab> {
                     Row(children: [
                       Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: p.g == 'M' ? const Color(0xFFDBEAFA) : const Color(0xFFFBE2DC),
-                          borderRadius: BorderRadius.circular(99),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(99),
+                        // Bấm để đổi Nam/Nữ
+                        onTap: ctrl.canEdit
+                            ? () {
+                                final id = p.id, g = p.g == 'M' ? 'F' : 'M';
+                                ctrl.act((e) {
+                                  e.setGender(id, g);
+                                  return null;
+                                });
+                              }
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: p.g == 'M' ? const Color(0xFFDBEAFA) : const Color(0xFFFBE2DC),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(p.g == 'M' ? 'Nam' : 'Nữ',
+                              style: TextStyle(fontSize: 12, color: p.g == 'M' ? const Color(0xFF11497F) : const Color(0xFF8A2A17))),
                         ),
-                        child: Text(p.g == 'M' ? 'Nam' : 'Nữ',
-                            style: TextStyle(fontSize: 12, color: p.g == 'M' ? const Color(0xFF11497F) : const Color(0xFF8A2A17))),
                       ),
                       const Spacer(),
                       if (ctrl.canEdit)

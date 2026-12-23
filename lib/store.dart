@@ -13,9 +13,10 @@ import 'engine.dart';
 
 class Member {
   final String id, name, role; // role: owner | manager | viewer
-  Member(this.id, this.name, this.role);
+  final String? g; // M | F
+  Member(this.id, this.name, this.role, [this.g]);
   factory Member.fromJson(Map<String, dynamic> j) =>
-      Member(j['id'] as String, (j['name'] ?? '') as String, (j['role'] ?? 'viewer') as String);
+      Member(j['id'] as String, (j['name'] ?? '') as String, (j['role'] ?? 'viewer') as String, j['g'] as String?);
 }
 
 class RosterEntry {
@@ -33,6 +34,7 @@ class AppController extends ChangeNotifier {
 
   List<RosterEntry> roster = [];
   String me = '';
+  String myG = ''; // giới tính của mình, để được tự thêm vào danh sách chơi đúng Nam/Nữ
   late String myId;
   late String mySecret;
 
@@ -92,6 +94,7 @@ class AppController extends ChangeNotifier {
       roster = (jsonDecode(r) as List).map((e) => RosterEntry(e['n'] as String, e['g'] as String)).toList();
     }
     me = _prefs.getString('xt-me') ?? '';
+    myG = _prefs.getString('xt-g') ?? '';
     myId = _prefs.getString('xt-id') ?? _uuid();
     mySecret = _prefs.getString('xt-secret') ?? _key(32);
     await _prefs.setString('xt-id', myId);
@@ -172,11 +175,47 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setMe(String name) {
+  void setMe(String name, [String? g]) {
     me = name.trim();
     if (me.length > 24) me = me.substring(0, 24);
     _prefs.setString('xt-me', me);
+    if (g == 'M' || g == 'F') {
+      myG = g!;
+      _prefs.setString('xt-g', myG);
+    }
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------ Người trong phòng → người chơi
+
+  /// Thành viên phòng chưa có trong danh sách chơi.
+  List<Member> get membersNotPlaying => members.where((m) => !s.players.any((p) => p.mid == m.id)).toList();
+
+  void addMembers(List<Member> list) {
+    final ms = [for (final m in list) (m.id, m.name, m.g)];
+    if (ms.isEmpty) return;
+    var added = <String>[];
+    act((e) {
+      final a = [for (final m in ms) e.addMember(m.$1, m.$2, m.$3)].whereType<String>().toList();
+      if (!_replaying) added = a;
+      return null;
+    });
+    if (added.isNotEmpty) toast('Đã thêm ${added.join(', ')} vào danh sách chơi');
+  }
+
+  /// Ai vào phòng thì tự được thêm vào danh sách chơi (chỉ máy của chủ phòng/quản lý làm việc này).
+  void _autoAdd() {
+    if (room == null || sync != 'ok' || joining || _leaving || !canEdit || !s.autoAdd) return;
+    final ms = members.where((m) => !s.seen.contains(m.id)).toList();
+    if (ms.isNotEmpty) addMembers(ms);
+  }
+
+  void setAutoAdd(bool v) {
+    act((e) {
+      e.s.autoAdd = v;
+      return null;
+    });
+    if (v) _autoAdd();
   }
 
   /// Gọi định kỳ để cập nhật đồng hồ trận và thời gian chờ.
@@ -250,12 +289,14 @@ class AppController extends ChangeNotifier {
             }
             sync = 'ok';
             notifyListeners();
+            _autoAdd();
           },
         )
         .subscribe((status, error) async {
           if (status == RealtimeSubscribeStatus.subscribed) {
             sync = 'ok';
             notifyListeners();
+            _autoAdd();
             await ch.track({'name': me});
           } else if (status == RealtimeSubscribeStatus.channelError || status == RealtimeSubscribeStatus.timedOut) {
             sync = 'err';
@@ -354,10 +395,11 @@ class AppController extends ChangeNotifier {
         'p_member': myId,
         'p_secret': mySecret,
         'p_name': me,
+        'p_g': myG.isEmpty ? null : myG,
       });
       room = code;
       ver = 1;
-      members = [Member(myId, me, 'owner')];
+      members = [Member(myId, me, 'owner', myG.isEmpty ? null : myG)];
       await _prefs.setString('xt-room', code);
       _listen();
       sync = 'ok';
@@ -367,6 +409,7 @@ class AppController extends ChangeNotifier {
       toast('Không tạo được phòng');
     }
     notifyListeners();
+    _autoAdd();
   }
 
   Future<void> joinRoom(String input) async {
@@ -383,6 +426,7 @@ class AppController extends ChangeNotifier {
         'p_member': myId,
         'p_secret': mySecret,
         'p_name': me,
+        'p_g': myG.isEmpty ? null : myG,
       });
       final old = _chan;
       if (old != null) {
@@ -408,6 +452,7 @@ class AppController extends ChangeNotifier {
     }
     joining = false;
     notifyListeners();
+    _autoAdd();
   }
 
   void _leaveLocal() {
@@ -463,13 +508,13 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> rename(String name) async {
-    setMe(name);
+  Future<void> rename(String name, [String? g]) async {
+    setMe(name, g);
     final client = sb;
     final code = room;
     if (client != null && code != null) {
       try {
-        await client.rpc('join_room', params: {'p_code': code, 'p_member': myId, 'p_secret': mySecret, 'p_name': me});
+        await client.rpc('join_room', params: {'p_code': code, 'p_member': myId, 'p_secret': mySecret, 'p_name': me, 'p_g': myG.isEmpty ? null : myG});
         await _chan?.track({'name': me});
       } catch (_) {
         toast('Không đổi được tên');

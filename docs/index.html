@@ -68,7 +68,7 @@ input,select{font:16px "Be Vietnam Pro",sans-serif;min-height:44px;padding:0 12p
 .seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.18);font-weight:700;color:var(--acc)}
 .pl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;margin-bottom:10px}
 .pl.out{opacity:.6}
-.g{font-size:12px;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:2px}
+.g{font-size:12px;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:2px;border:0;font:inherit;font-size:12px;cursor:pointer}
 .g.M{background:#dbeafa;color:#11497f}.g.F{background:#fbe2dc;color:#8a2a17}
 .rc{display:inline-flex}.rc .btn{border-radius:12px 0 0 12px}.rc .x{border-radius:0 12px 12px 0;border-left:0;padding:0 12px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 16px 16px;margin-bottom:14px}
@@ -127,7 +127,7 @@ ol{padding-left:22px;margin:0}ol li{margin:6px 0}
 @media(prefers-reduced-motion:reduce){.enter,.court.flash,.panel,.sk{animation:none}.btn{transition:none}}
 .mems{display:grid;gap:8px;margin:12px 0}.mem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:8px;vertical-align:1px}.dot.on{background:#2fb36b}
-.viewer .court footer,.viewer #addf,.viewer [data-a=radd],.viewer [data-a=rdel],.viewer [data-a=raddall],.viewer [data-a=del],.viewer .rf,.viewer [data-a=ruledel],.viewer [data-a=cap],.viewer [data-cap],.viewer [data-a=courts],.viewer [data-a=rot],.viewer [data-a=k],.viewer [data-a=new],.viewer [data-a=undo]{display:none}
+.viewer .court footer,.viewer #addf,.viewer [data-a=radd],.viewer [data-a=rdel],.viewer [data-a=raddall],.viewer [data-a=madd],.viewer [data-a=maddall],.viewer #autoaddrow,.viewer [data-a=del],.viewer .rf,.viewer [data-a=ruledel],.viewer [data-a=cap],.viewer [data-cap],.viewer [data-a=courts],.viewer [data-a=rot],.viewer [data-a=k],.viewer [data-a=new],.viewer [data-a=undo]{display:none}
 .viewer [data-a=st],.viewer [data-a=arrive],.viewer [data-a=grace],.viewer [data-a=unit],.viewer #sportsel,.viewer #restsel,.viewer [data-f],.viewer #draw,.viewer #target,.viewer #sname{pointer-events:none}
 .sport{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:2px 10px;font:600 14px "Be Vietnam Pro",sans-serif;min-height:32px;cursor:pointer}
 .sports{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:8px}
@@ -180,8 +180,8 @@ const SPORTS={
   khac:{n:'Môn khác',k:2,u:'Sân',tg:0,dr:false,c:'#4a4f8c',s:'#2f3360',b:'#f3d23b',st:'net'}};
 function mkP(name,g){return{id:uid(),name,g,st:'wait',arr:null,acc:0,since:null,credit:0,played:0,w:0,l:0,d:0,pf:0,pa:0,lastEnd:null,streak:0,sat:0,cap:0}}
 function applySport(s,key){const x=SPORTS[key]||SPORTS.pickleball;s.sport=key;s.k=x.k;s.unit=x.u;s.target=x.tg;s.draw=x.dr;if(key!=='khac')s.sname=x.n}
-function fix(s){if(!s.sport)applySport(s,'pickleball');if(s.fmt.BAL===undefined)s.fmt.BAL=true;if(s.maxRest===undefined)s.maxRest=-1;if(!s.restV2){if(s.maxRest===3)s.maxRest=-1;s.restV2=true}if(s.maxMatches===undefined)s.maxMatches=0;if(s.maxStreak===undefined)s.maxStreak=2;s.players.forEach(p=>{if(p.d===undefined)p.d=0;if(p.streak===undefined)p.streak=0;if(p.sat===undefined)p.sat=0;if(p.cap===undefined)p.cap=0});return s}
-function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX:true,LECH:true,BAL:true},players:[],rules:[],court:[],hist:[],pc:{},oc:{},no:0,sample:false,maxRest:-1,restV2:true,maxStreak:2,maxMatches:0};s.courts=1;applySport(s,'pickleball');return s}
+function fix(s){if(!s.sport)applySport(s,'pickleball');if(s.fmt.BAL===undefined)s.fmt.BAL=true;if(s.maxRest===undefined)s.maxRest=-1;if(!s.restV2){if(s.maxRest===3)s.maxRest=-1;s.restV2=true}if(s.maxMatches===undefined)s.maxMatches=0;if(s.maxStreak===undefined)s.maxStreak=2;if(s.autoAdd===undefined)s.autoAdd=true;if(!Array.isArray(s.seen))s.seen=[];s.players.forEach(p=>{if(p.d===undefined)p.d=0;if(p.streak===undefined)p.streak=0;if(p.sat===undefined)p.sat=0;if(p.cap===undefined)p.cap=0});return s}
+function blank(){const s={startAt:null,courts:2,grace:15,fmt:{MM:true,FF:true,MX:true,LECH:true,BAL:true},players:[],rules:[],court:[],hist:[],pc:{},oc:{},no:0,sample:false,maxRest:-1,restV2:true,maxStreak:2,maxMatches:0,autoAdd:true,seen:[]};s.courts=1;applySport(s,'pickleball');return s}
 function seed(){const s=blank(),t=Date.now();s.sample=true;
   SAMPLE.forEach(([n,g],i)=>{const p=mkP(n,g);if(i<6){p.st='in';p.arr=t-(20-i)*60000;p.since=p.arr}s.players.push(p)});
   s.rules=[{id:uid(),a:'Vương',b:'Linh',type:'team',hard:true},{id:uid(),a:'Béo',b:'Bốp',type:'team',hard:true}];return s}
@@ -196,7 +196,7 @@ const P=id=>S.players.find(p=>p.id===id);
    Điền 2 giá trị lấy từ Supabase: Project Settings → API. Để trống thì app chạy riêng trên từng máy. */
 const SUPABASE_URL='https://grkrazvfhznnqtuuzbtm.supabase.co';
 const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdya3JhenZmaHpubnF0dXV6YnRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDk5NTcsImV4cCI6MjExMjk4NTk1N30.atiN4gyZ5pXB0zcqCaoSHJto6H89LegN9qMxahv0qQI';
-let joining=false,leaving=false,replaying=false,pendingOps=[],myPushIds=new Set(),sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),online=new Set(),pending=null,members=[];
+let joining=false,leaving=false,replaying=false,pendingOps=[],myPushIds=new Set(),sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),myG=LS.get('xt-g',''),nmG='',online=new Set(),pending=null,members=[];
 function genKey(n=24){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(n));let s='';for(const x of r)s+=a[x%a.length];return s}
 function uuid(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
 const myId=LS.get('xt-id',null)||uuid(),mySecret=LS.get('xt-secret',null)||genKey(32);LS.set('xt-id',myId);LS.set('xt-secret',mySecret);
@@ -242,21 +242,22 @@ async function push(){if(!sb||!room||!isHost())return;
 function commit(fn){if(!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');render();return}
   fn();if(room&&sb)pendingOps.push(fn);save();render()}
 const queuePush=()=>{queue=queue.then(push)};
-function needName(next,code){if(me){next();return}pending={next,code};nameBox()}
+function needName(next,code){if(me&&myG){next();return}pending={next,code};nameBox()}
 function nameBox(){const el=$('#namebox');if(!pending){el.hidden=true;el.innerHTML='';return}
-  el.hidden=false;el.innerHTML=`<form class="panel" id="namef" role="dialog" aria-modal="true" aria-labelledby="nmh"><h2 id="nmh">Bạn tên gì?</h2>
-  <p class="mut">${pending.code?`Bạn sắp vào phòng <b>${esc(pending.code)}</b>. `:''}Tên này hiện cho mọi người trong phòng, để biết ai đang online và ai vừa cập nhật.</p>
+  nmG=myG;el.hidden=false;el.innerHTML=`<form class="panel" id="namef" role="dialog" aria-modal="true" aria-labelledby="nmh"><h2 id="nmh">Bạn tên gì?</h2>
+  <p class="mut">${pending.code?`Bạn sắp vào phòng <b>${esc(pending.code)}</b>. `:''}Tên này hiện cho mọi người trong phòng và được tự thêm vào danh sách chơi; giới tính dùng để ghép đội đôi nam, đôi nữ, hỗn hợp.</p>
   <input id="mename" placeholder="Tên của bạn" maxlength="24" autocomplete="name" aria-label="Tên của bạn" style="width:100%" value="${esc(me)}">
+  <div class="seg" role="group" aria-label="Giới tính của bạn" style="margin-top:8px"><button type="button" data-a="mg" data-v="M" class="${nmG==='M'?'on':''}">Nam</button><button type="button" data-a="mg" data-v="F" class="${nmG==='F'?'on':''}">Nữ</button></div>
   <p class="res" id="nmerr" style="font-size:15px;color:var(--do);min-height:1.4em;margin:6px 0"></p>
   <div class="row between"><button type="button" class="btn" data-a="nmcancel">Hủy</button><button type="submit" class="btn pri">${pending.code||!room?'Vào phòng':'Lưu tên'}</button></div></form>`;
   setTimeout(()=>{const i=$('#mename');if(i)i.focus()},50)}
-async function createRoom(){if(!sb){toast('Chưa cấu hình Supabase');return}if(!me){needName(createRoom);return}const code=genCode();setSync('busy');
-  const {error}=await sb.rpc('create_room',{p_code:code,p_state:JSON.parse(JSON.stringify(S)),p_member:myId,p_secret:mySecret,p_name:me});
+async function createRoom(){if(!sb){toast('Chưa cấu hình Supabase');return}if(!me||!myG){needName(createRoom);return}const code=genCode();setSync('busy');
+  const {error}=await sb.rpc('create_room',{p_code:code,p_state:JSON.parse(JSON.stringify(S)),p_member:myId,p_secret:mySecret,p_name:me,p_g:myG||null});
   if(error){setSync('err');toast('Không tạo được phòng');return}
-  room=code;ver=1;members=[{id:myId,name:me,role:'owner'}];LS.set('xt-room',room);location.hash=room;listen();setSync('ok');render();toast(`Đã tạo phòng ${code} — bạn là chủ phòng`)}
+  room=code;ver=1;members=[{id:myId,name:me,role:'owner',g:myG||null}];LS.set('xt-room',room);location.hash=room;listen();setSync('ok');render();toast(`Đã tạo phòng ${code} — bạn là chủ phòng`)}
 async function joinRoom(code){code=(code||'').trim().toUpperCase();if(!code||!sb)return;if(code===room&&chan)return;
-  if(!me){needName(()=>joinRoom(code),code);return}
-  setSync('busy');joining=true;render();try{const {data:role,error}=await sb.rpc('join_room',{p_code:code,p_member:myId,p_secret:mySecret,p_name:me});
+  if(!me||!myG){needName(()=>joinRoom(code),code);return}
+  setSync('busy');joining=true;render();try{const {data:role,error}=await sb.rpc('join_room',{p_code:code,p_member:myId,p_secret:mySecret,p_name:me,p_g:myG||null});
     if(error){if(/no_room/.test(errOf(error))){setSync(room?'ok':'off');toast('Không tìm thấy phòng '+code);return}throw error}
     if(chan){sb.removeChannel(chan);chan=null}
     const ok=await pull(code);if(!ok)throw new Error('pull');
@@ -271,12 +272,12 @@ async function setRole(target,role){try{const {error}=await sb.rpc('set_role',{.
     const n=(members.find(m=>m.id===target)||{}).name||'';
     toast(role==='owner'?`Đã chuyển quyền chủ phòng cho ${n}`:role==='manager'?`${n} giờ là quản lý`:`${n} giờ chỉ xem`)}
   catch(e){toast('Không đổi được quyền'+(/not_owner/.test(errOf(e))?' — bạn không còn là chủ phòng':''))}}
-async function rename(){if(room&&sb){const {error}=await sb.rpc('join_room',{p_code:room,p_member:myId,p_secret:mySecret,p_name:me});if(error)toast('Không đổi được tên')}
+async function rename(){if(room&&sb){const {error}=await sb.rpc('join_room',{p_code:room,p_member:myId,p_secret:mySecret,p_name:me,p_g:myG||null});if(error)toast('Không đổi được tên')}
   if(chan)chan.track({name:me});render()}
 function copyLink(url,msg){try{navigator.clipboard.writeText(url).then(()=>toast(msg),()=>toast(url))}catch(e){toast(url)}}
 const base=()=>location.origin+location.pathname;
 function invite(){copyLink(base()+'#'+room,'Đã sao chép link mời')}
-const MUT=new Set(['cap','rot','start','swap','propose','score','cancel','arrive','st','del','radd','raddall','rdel','courts','grace','ruleadd','ruledel','new','undo','sport','k','unit','g','sd','s11','ssave']);
+const MUT=new Set(['cap','rot','start','swap','propose','score','cancel','arrive','st','del','radd','raddall','rdel','madd','maddall','pg','courts','grace','ruleadd','ruledel','new','undo','sport','k','unit','g','sd','s11','ssave']);
 function roomBox(){
   if(!sb)return '<p class="mut">Bản này đang chạy riêng trên máy. Điền SUPABASE_URL và SUPABASE_ANON_KEY trong file để bật đồng bộ nhóm.</p>';
   if(!room)return `<p class="mut">Tạo phòng để cả nhóm dùng chung một buổi. Người tạo là chủ phòng; ai có link hoặc mã phòng đều vào được, không cần tài khoản.</p><div class="row"><button class="btn pri" data-a="mkroom">${I('plus')}Tạo phòng</button><input id="rcode" placeholder="Mã phòng" maxlength="6" autocapitalize="characters" aria-label="Mã phòng" style="width:9em"><button class="btn" data-a="join">${I('users-round')}Vào phòng</button></div>`;
@@ -376,6 +377,16 @@ function setSt(id,st){const p=P(id);if(!p||p.st===st)return;const t=Date.now(),o
 function addPlayer(name,g){name=(name||'').trim().slice(0,24);if(!name){toast('Nhập tên người chơi');return false}
   if(S.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){toast(`${name} đã có trong buổi`);return false}
   const p=mkP(name,g);S.players.push(p);if(!roster.some(r=>r.n===name))roster.push({n:name,g});setSt(p.id,'in');return true}
+/* Người trong phòng → người chơi. Mỗi thành viên chỉ được tự thêm một lần (S.seen), nên xóa khỏi buổi thì không bị thêm lại. */
+function addMember(m){if(!S.seen.includes(m.id))S.seen.push(m.id);if(S.players.some(p=>p.mid===m.id))return null;
+  const ex=S.players.find(p=>!p.mid&&p.name.toLowerCase()===m.name.toLowerCase());if(ex){ex.mid=m.id;return null}
+  let nm=m.name,i=2;while(S.players.some(p=>p.name.toLowerCase()===nm.toLowerCase()))nm=`${m.name.slice(0,21)} ${i++}`;
+  if(!addPlayer(nm,m.g==='F'?'F':'M'))return null;S.players[S.players.length-1].mid=m.id;return nm}
+let autoT=0;
+function autoAdd(){if(!room||!sb||sync!=='ok'||joining||leaving||!isHost()||!S.autoAdd)return;
+  const ms=members.filter(m=>!S.seen.includes(m.id)).map(m=>({id:m.id,name:m.name,g:m.g}));if(!ms.length)return;
+  let added=[];commit(()=>{const a=ms.map(addMember).filter(Boolean);if(!replaying)added=a});
+  if(added.length)toast(`Đã thêm ${added.join(', ')} vào danh sách chơi`)}
 function startMatch(ci){const c=S.court[ci];if(c.st!=='prop')return;const t=Date.now();
   if(!S.startAt){S.startAt=t;S.players.forEach(p=>{p.acc=0;p.credit=0;if(p.st==='in')p.since=t})}
   const ids=c.t.flat();c.snap={};
@@ -440,13 +451,15 @@ function vSan(M){
   ${rest.length?`<h2>Đang nghỉ</h2><div class="q">${rest.map(p=>`<button class="btn" data-a="arrive" data-id="${p.id}">${esc(p.name)} · quay lại</button>`).join('')}</div>`:''}`}
 function vNguoi(M){const order={in:0,rest:1,wait:2,out:3};const list=S.players.slice().sort((a,b)=>order[a.st]-order[b.st]);
   const rs=roster.map((r,i)=>({r,i})).filter(x=>!S.players.some(p=>p.name===x.r.n));
+  const mr=members.filter(m=>!S.players.some(p=>p.mid===m.id));
   const row=p=>{const m=M[p.id],oc=onCourt(p.id),meta=[p.arr?`Đến ${hm(p.arr)}`:'Chưa đến',`${p.played}${capOf(p)?'/'+capOf(p):''} trận${capped(p)?' — đã đủ':''}`];
     if(S.startAt&&p.st!=='wait')meta.push(`mục tiêu ${m.exp.toFixed(1)}`);if(p.credit>0)meta.push('đến muộn trong hạn, tính từ đầu buổi');if(oc>=0)meta.push(`đang ở ${U()} ${oc+1}`);
     const k='del'+p.id;
-    return `<div class="pl ${p.st==='out'?'out':''}"><div class="row between"><div><b>${esc(p.name)}</b><span class="g ${p.g}">${p.g==='M'?'Nam':'Nữ'}</span></div><button class="btn ico ${isArmed(k)?'armed':''}" data-a="del" data-id="${p.id}" aria-label="Xóa ${esc(p.name)}" title="Xóa">${I('trash-2')}${isArmed(k)?'Xóa thật?':''}</button></div>
+    return `<div class="pl ${p.st==='out'?'out':''}"><div class="row between"><div><b>${esc(p.name)}</b><button class="g ${p.g}" data-a="pg" data-id="${p.id}" title="Bấm để đổi Nam/Nữ" aria-label="${esc(p.name)}: ${p.g==='M'?'Nam':'Nữ'}, bấm để đổi">${p.g==='M'?'Nam':'Nữ'}</button></div><button class="btn ico ${isArmed(k)?'armed':''}" data-a="del" data-id="${p.id}" aria-label="Xóa ${esc(p.name)}" title="Xóa">${I('trash-2')}${isArmed(k)?'Xóa thật?':''}</button></div>
     <div class="seg" role="group" aria-label="Trạng thái ${esc(p.name)}">${STS.map(([v,l])=>`<button data-a="st" data-id="${p.id}" data-v="${v}" class="${p.st===v?'on':''}">${l}</button>`).join('')}</div><div class="row between"><small class="mut">${meta.join(' · ')}</small><label class="capsel mut">Tối đa <select data-cap="${p.id}" aria-label="Số trận tối đa của ${esc(p.name)}"><option value="0" ${p.cap?'':'selected'}>${S.maxMatches?`Theo chung (${S.maxMatches})`:'Không giới hạn'}</option>${Array.from({length:30},(_,i)=>i+1).map(n=>`<option value="${n}" ${p.cap===n?'selected':''}>${n} trận</option>`).join('')}</select></label></div></div>`};
   return `<h1>Người chơi buổi này</h1><p class="sub">${S.players.length} người · thêm hoặc đổi trạng thái bất cứ lúc nào, kể cả khi đang thi đấu</p>
   <form id="addf" class="addf"><input id="nm" placeholder="Tên người chơi" autocomplete="off" maxlength="24" aria-label="Tên người chơi"><div class="seg" role="group" aria-label="Giới tính"><button type="button" data-a="g" data-v="M" class="${addG==='M'?'on':''}">Nam</button><button type="button" data-a="g" data-v="F" class="${addG==='F'?'on':''}">Nữ</button></div><button class="btn pri" type="submit">${I('user-plus')}Thêm</button></form>
+  ${room&&sb?`<h2>Người trong phòng</h2><label id="autoaddrow" class="row mut" style="gap:8px;align-items:center"><input type="checkbox" id="autoadd" ${S.autoAdd?'checked':''}> Ai vào phòng thì tự thêm vào danh sách chơi</label>${mr.length?`<div class="q">${mr.map(m=>`<button class="btn" data-a="madd" data-id="${esc(m.id)}">+ ${esc(m.name)}</button>`).join('')}${mr.length>1?'<button class="btn pri" data-a="maddall">Thêm tất cả</button>':''}</div>`:'<p class="sub">Mọi người trong phòng đều đã có trong buổi.</p>'}`:''}
   ${rs.length?`<h2>Danh sách quen</h2><div class="q">${rs.map(({r,i})=>`<span class="rc"><button class="btn" data-a="radd" data-i="${i}">+ ${esc(r.n)}</button><button class="btn x" data-a="rdel" data-i="${i}" aria-label="Bỏ ${esc(r.n)} khỏi danh sách quen">×</button></span>`).join('')}${rs.length>1?'<button class="btn pri" data-a="raddall">Thêm tất cả</button>':''}</div>`:''}
   <h2>Trong buổi</h2>${list.length?list.map(row).join(''):empty('Chưa có ai trong buổi','Nhập tên ở trên hoặc chọn từ danh sách quen.')}`}
 function vTk(M){const r=ranked();
@@ -487,6 +500,7 @@ function render(){ensureCourts();theme();document.body.classList.toggle('viewer'
   $('#meta').innerHTML=`<span>${S.startAt?`Bắt đầu ${hm(S.startAt)} · ${Math.floor((t-S.startAt)/3600000)}h${pad(mins(t-S.startAt)%60)}′`:'Chưa bắt đầu'}</span><span>${n('in')} có mặt</span><span>${S.hist.length} trận</span><span id="sync">${syncLabel()}</span>`;
   $('#view').innerHTML=tab==='nguoi'?vNguoi(M):tab==='tk'?vTk(M):tab==='dk'?vDk():vSan(M);
   const cs=S.court.map(c=>c.st+(c.no||''));if(tab==='san'&&!joining){const els=document.querySelectorAll('.court');cs.forEach((v,i)=>{if(prevCS[i]&&prevCS[i]!==v&&els[i])els[i].classList.add('flash')})}prevCS=cs;
+  clearTimeout(autoT);autoT=setTimeout(autoAdd,0);
   document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.v===tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
 function resText(){const a=sheet.a,b=sheet.b;return a===''||b===''?'Nhập điểm hai đội':a===b?(S.draw?`Hòa ${a} – ${b}`:'Điểm không được hòa'):`Đội ${a>b?'Xanh':'Đỏ'} thắng ${Math.max(a,b)} – ${Math.min(a,b)}`}
 function renderSheet(){const el=$('#sheet');if(!sheet){el.hidden=true;el.innerHTML='';return}const c=S.court[sheet.ci];
@@ -529,6 +543,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'arrive':return commit(()=>setSt(x.id,'in'));
   case 'st':return commit(()=>setSt(x.id,x.v));
   case 'del':return commit(()=>{if(onCourt(x.id)>=0)return;S.players=S.players.filter(p=>p.id!==x.id);refresh([x.id])});
+  case 'mg':nmG=d.v;document.querySelectorAll('[data-a=mg]').forEach(x=>x.classList.toggle('on',x.dataset.v===nmG));return;
+  case 'pg':{const id=d.id,p0=P(id);if(!p0)return;const v=p0.g==='M'?'F':'M';return commit(()=>{const p=P(id);if(p&&p.g!==v){p.g=v;reproposeAll()}})}
+  case 'madd':case 'maddall':{const ms=members.filter(m=>(a==='maddall'||m.id===d.id)&&!S.players.some(p=>p.mid===m.id)).map(m=>({id:m.id,name:m.name,g:m.g}));return commit(()=>ms.forEach(addMember))}
   case 'radd':{const r=roster[+d.i];if(r)commit(()=>addPlayer(r.n,r.g))}return;
   case 'raddall':{const rs=roster.filter(r=>!S.players.some(p=>p.name===r.n)).map(r=>({...r}));return commit(()=>rs.forEach(r=>addPlayer(r.n,r.g)))}
   case 'courts':{const n=Math.min(4,Math.max(1,S.courts+ +d.d));return commit(()=>changeCourts(n-S.courts))}
@@ -546,7 +563,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   }});
 document.addEventListener('submit',e=>{if(e.target.id==='namef'){e.preventDefault();const v=$('#mename').value.trim().replace(/\s+/g,' ');
     if(v.length<2){$('#nmerr').textContent='Nhập tên ít nhất 2 ký tự';return}
-    me=v.slice(0,24);LS.set('xt-me',me);const p=pending;pending=null;nameBox();if(p)p.next();return}
+    if(!nmG){$('#nmerr').textContent='Chọn Nam hoặc Nữ';return}
+    me=v.slice(0,24);LS.set('xt-me',me);myG=nmG;LS.set('xt-g',myG);const p=pending;pending=null;nameBox();if(p)p.next();return}
   if(e.target.id!=='addf')return;e.preventDefault();const nm=$('#nm').value,g=addG;
   if(!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');return}
   if(!nm.trim()){toast('Nhập tên người chơi');return}if(S.players.some(p=>p.name.toLowerCase()===nm.trim().toLowerCase())){toast(`${nm.trim()} đã có trong buổi`);return}
@@ -555,6 +573,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset&&t.dataset.cap){const id=t.dataset.cap,v=+t.value||0;return commit(()=>{const p=P(id);if(p){p.cap=v;refresh([id])}})}
   if(t.id==='restsel'){const v=+t.value;return commit(()=>{S.maxRest=v;reproposeAll()})}
   if(t.id==='sportsel'){if(S.court.some(c=>c.st==='play')){render();return}const v=t.value;return commit(()=>{if(S.court.some(c=>c.st==='play'))return;applySport(S,v);reproposeAll();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`)})}
+  if(t.id==='autoadd'){const v=t.checked;return commit(()=>{S.autoAdd=v})}
   if(t.id==='draw'){const v=t.checked;return commit(()=>{S.draw=v})}
   if(t.id==='target'){const v=Math.max(0,Math.min(99,Math.floor(+t.value)||0));return commit(()=>{S.target=v})}
   if(t.id==='sname'){const v=t.value.trim().slice(0,24)||'Môn khác';return commit(()=>{S.sname=v})}if(t.dataset&&t.dataset.f){const f=t.dataset.f,v=t.checked;return commit(()=>{S.fmt[f]=v;reproposeAll()})}});

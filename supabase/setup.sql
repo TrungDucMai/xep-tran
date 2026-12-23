@@ -21,6 +21,7 @@ create table if not exists public.room_members (
   left_at      timestamptz,
   primary key (code, member_id)
 );
+alter table public.room_members add column if not exists g text check (g in ('M','F')); -- giới tính, để tự thêm vào danh sách chơi
 alter table public.room_members enable row level security;   -- không có policy = không ai truy cập trực tiếp
 
 alter table public.sessions enable row level security;
@@ -37,7 +38,7 @@ as $$ select encode(sha256(convert_to(t, 'UTF8')), 'hex') $$;
 create or replace function public._sync_members(p_code text) returns void
 language sql security definer set search_path = public as $$
   update sessions set members = coalesce((
-    select jsonb_agg(jsonb_build_object('id', member_id, 'name', name, 'role', role) order by joined_at)
+    select jsonb_agg(jsonb_build_object('id', member_id, 'name', name, 'role', role, 'g', g) order by joined_at)
       from room_members where code = p_code and left_at is null), '[]'::jsonb)
    where code = p_code $$;
 
@@ -52,19 +53,21 @@ begin
 end $$;
 
 -- Người tạo phòng là chủ phòng
-create or replace function public.create_room(p_code text, p_state jsonb, p_member uuid, p_secret text, p_name text)
+drop function if exists public.create_room(text, jsonb, uuid, text, text);
+drop function if exists public.join_room(text, uuid, text, text);
+create or replace function public.create_room(p_code text, p_state jsonb, p_member uuid, p_secret text, p_name text, p_g text default null)
 returns text language plpgsql security definer set search_path = public as $$
 begin
   if length(trim(p_name)) < 2 then raise exception 'bad_name'; end if;
   insert into sessions(code, state, version) values (p_code, p_state, 1);
-  insert into room_members(code, member_id, secret_hash, name, role)
-       values (p_code, p_member, _h(p_secret), left(trim(p_name), 24), 'owner');
+  insert into room_members(code, member_id, secret_hash, name, role, g)
+       values (p_code, p_member, _h(p_secret), left(trim(p_name), 24), 'owner', case when p_g in ('M','F') then p_g end);
   perform _sync_members(p_code);
   return 'owner';
 end $$;
 
 -- Vào phòng (hoặc vào lại, đổi tên). Phòng không còn chủ thì người vào trở thành chủ.
-create or replace function public.join_room(p_code text, p_member uuid, p_secret text, p_name text)
+create or replace function public.join_room(p_code text, p_member uuid, p_secret text, p_name text, p_g text default null)
 returns text language plpgsql security definer set search_path = public as $$
 declare r room_members;
 begin
@@ -73,12 +76,12 @@ begin
   select * into r from room_members where code = p_code and member_id = p_member;
   if found then
     if r.secret_hash <> _h(p_secret) then raise exception 'bad_secret'; end if;
-    update room_members set name = left(trim(p_name), 24),
+    update room_members set name = left(trim(p_name), 24), g = coalesce(case when p_g in ('M','F') then p_g end, g),
            joined_at = case when left_at is null then joined_at else clock_timestamp() end, left_at = null
      where code = p_code and member_id = p_member;
   else
-    insert into room_members(code, member_id, secret_hash, name, role)
-         values (p_code, p_member, _h(p_secret), left(trim(p_name), 24), 'viewer');
+    insert into room_members(code, member_id, secret_hash, name, role, g)
+         values (p_code, p_member, _h(p_secret), left(trim(p_name), 24), 'viewer', case when p_g in ('M','F') then p_g end);
   end if;
   if not exists (select 1 from room_members where code = p_code and role = 'owner' and left_at is null) then
     update room_members set role = 'owner' where code = p_code and member_id = p_member;
@@ -131,10 +134,10 @@ begin
 end $$;
 
 revoke all on function public._h(text), public._sync_members(text), public._auth(text, uuid, text) from public, anon, authenticated;
-revoke all on function public.create_room(text, jsonb, uuid, text, text), public.join_room(text, uuid, text, text),
+revoke all on function public.create_room(text, jsonb, uuid, text, text, text), public.join_room(text, uuid, text, text, text),
   public.save_session(text, uuid, text, integer, jsonb), public.set_role(text, uuid, text, uuid, text),
   public.leave_room(text, uuid, text) from public;
-grant execute on function public.create_room(text, jsonb, uuid, text, text), public.join_room(text, uuid, text, text),
+grant execute on function public.create_room(text, jsonb, uuid, text, text, text), public.join_room(text, uuid, text, text, text),
   public.save_session(text, uuid, text, integer, jsonb), public.set_role(text, uuid, text, uuid, text),
   public.leave_room(text, uuid, text) to anon;
 

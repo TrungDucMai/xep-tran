@@ -55,6 +55,7 @@ class Player {
   int streak; // số trận liên tiếp đã đánh
   int sat; // số trận liên tiếp phải ngồi chờ
   int cap; // số trận tối đa riêng của người này, 0 = theo mức chung
+  String? mid; // id thành viên phòng nếu người chơi được thêm từ danh sách người trong phòng
   Player({
     required this.id,
     required this.name,
@@ -74,6 +75,7 @@ class Player {
     this.streak = 0,
     this.sat = 0,
     this.cap = 0,
+    this.mid,
   });
 
   factory Player.fromJson(Map<String, dynamic> j) => Player(
@@ -95,12 +97,14 @@ class Player {
         streak: _i0(j['streak']),
         sat: _i0(j['sat']),
         cap: _i0(j['cap']),
+        mid: j['mid'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id, 'name': name, 'g': g, 'st': st, 'arr': arr, 'acc': acc,
         'since': since, 'credit': credit, 'played': played, 'w': w, 'l': l,
         'd': d, 'pf': pf, 'pa': pa, 'lastEnd': lastEnd, 'streak': streak, 'sat': sat, 'cap': cap,
+        if (mid != null) 'mid': mid,
       };
 }
 
@@ -176,6 +180,8 @@ class SessionState {
   List<HistoryEntry> hist;
   Map<String, int> pc, oc; // số lần chung đội / đối đầu theo cặp
   bool sample, draw;
+  bool autoAdd; // ai vào phòng thì tự thêm vào danh sách chơi
+  List<String> seen; // thành viên phòng đã được tự thêm (xóa khỏi buổi thì không thêm lại)
   String sport, unit, sname;
   String? by;
   String? pushId; // đánh dấu bản lưu của máy nào, để bỏ qua tin realtime của chính mình
@@ -199,6 +205,8 @@ class SessionState {
     Map<String, int>? oc,
     this.sample = false,
     this.draw = false,
+    this.autoAdd = true,
+    List<String>? seen,
     this.sport = 'pickleball',
     this.unit = 'Sân',
     this.sname = 'Pickleball',
@@ -210,7 +218,8 @@ class SessionState {
         court = court ?? [],
         hist = hist ?? [],
         pc = pc ?? {},
-        oc = oc ?? {};
+        oc = oc ?? {},
+        seen = seen ?? [];
 
   Sport get sportInfo => sports[sport] ?? sports['pickleball']!;
   String get sportName => sname.isNotEmpty ? sname : sportInfo.name;
@@ -264,6 +273,8 @@ class SessionState {
       pc: counts(j['pc']),
       oc: counts(j['oc']),
       sample: _b(j['sample']),
+      autoAdd: _b(j['autoAdd'], true),
+      seen: (j['seen'] as List? ?? []).map((e) => e.toString()).toList(),
       by: j['by'] as String?,
       pushId: j['pushId'] as String?,
     );
@@ -289,6 +300,7 @@ class SessionState {
         'pc': pc, 'oc': oc, 'no': no, 'sample': sample,
         'sport': sport, 'k': k, 'unit': unit, 'target': target, 'draw': draw, 'sname': sname,
         'maxRest': maxRest, 'restV2': true, 'maxStreak': maxStreak, 'maxMatches': maxMatches, 'by': by, 'pushId': pushId,
+        'autoAdd': autoAdd, 'seen': seen,
       };
 }
 
@@ -671,6 +683,33 @@ class Engine {
     s.players.add(p);
     setStatus(p.id, 'in');
     return null;
+  }
+
+  /// Thêm một thành viên phòng vào danh sách chơi (mỗi người một lần). Trả về tên đã thêm, hoặc null nếu không thêm.
+  String? addMember(String mid, String name, String? g) {
+    if (!s.seen.contains(mid)) s.seen.add(mid);
+    if (s.players.any((p) => p.mid == mid)) return null;
+    for (final p in s.players) {
+      if (p.mid == null && p.name.toLowerCase() == name.toLowerCase()) {
+        p.mid = mid;
+        return null;
+      }
+    }
+    var nm = name;
+    var i = 2;
+    while (s.players.any((p) => p.name.toLowerCase() == nm.toLowerCase())) {
+      nm = '${name.length > 21 ? name.substring(0, 21) : name} ${i++}';
+    }
+    if (addPlayer(nm, g == 'F' ? 'F' : 'M') != null) return null;
+    s.players.last.mid = mid;
+    return nm;
+  }
+
+  void setGender(String id, String g) {
+    final p = player(id);
+    if (p == null || p.g == g) return;
+    p.g = g;
+    reproposeAll();
   }
 
   String? deletePlayer(String id) {

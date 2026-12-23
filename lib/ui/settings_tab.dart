@@ -121,8 +121,8 @@ class _SettingsTabState extends State<SettingsTab> {
       Wrap(spacing: 8, runSpacing: 8, children: [
         OutlinedButton.icon(
           onPressed: () async {
-            final n = await askName(context, initial: c.me);
-            if (n != null) await c.rename(n);
+            final n = await askName(context, initial: c.me, initialG: c.myG);
+            if (n != null) await c.rename(n.$1, n.$2);
           },
           icon: const Icon(Icons.edit_outlined),
           label: const Text('Đổi tên'),
