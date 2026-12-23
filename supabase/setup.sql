@@ -39,7 +39,8 @@ create or replace function public._sync_members(p_code text) returns void
 language sql security definer set search_path = public as $$
   update sessions set members = coalesce((
     select jsonb_agg(jsonb_build_object('id', member_id, 'name', name, 'role', role, 'g', g) order by joined_at)
-      from room_members where code = p_code and left_at is null), '[]'::jsonb)
+      from room_members where code = p_code and left_at is null), '[]'::jsonb),
+    updated_at = now()   -- vào phòng, đổi tên, đổi quyền cũng tính là phòng còn được dùng
    where code = p_code $$;
 
 create or replace function public._auth(p_code text, p_member uuid, p_secret text) returns text
@@ -147,3 +148,10 @@ do $$ begin
     alter publication supabase_realtime add table public.sessions;
   end if;
 end $$;
+
+-- Tự xóa phòng không có hoạt động nào trong 10 ngày, mỗi đêm 03:17 giờ Việt Nam (20:17 UTC).
+-- Cần extension pg_cron (Supabase có sẵn; nếu lỗi, bật ở Database → Extensions → pg_cron).
+create extension if not exists pg_cron;
+select cron.unschedule(jobid) from cron.job where jobname = 'xoa-phong-khong-dung';
+select cron.schedule('xoa-phong-khong-dung', '17 20 * * *',
+  $$delete from public.sessions where updated_at < now() - interval '10 days'$$);
