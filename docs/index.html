@@ -196,7 +196,7 @@ const P=id=>S.players.find(p=>p.id===id);
    Điền 2 giá trị lấy từ Supabase: Project Settings → API. Để trống thì app chạy riêng trên từng máy. */
 const SUPABASE_URL='https://grkrazvfhznnqtuuzbtm.supabase.co';
 const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdya3JhenZmaHpubnF0dXV6YnRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDk5NTcsImV4cCI6MjExMjk4NTk1N30.atiN4gyZ5pXB0zcqCaoSHJto6H89LegN9qMxahv0qQI';
-let joining=false,leaving=false,sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),online=new Set(),pending=null,members=[];
+let joining=false,leaving=false,replaying=false,pendingOps=[],myPushIds=new Set(),sb=null,room=LS.get('xt-room',null),ver=0,chan=null,sync='off',queue=Promise.resolve(),me=LS.get('xt-me',''),online=new Set(),pending=null,members=[];
 function genKey(n=24){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(n));let s='';for(const x of r)s+=a[x%a.length];return s}
 function uuid(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
 const myId=LS.get('xt-id',null)||uuid(),mySecret=LS.get('xt-secret',null)||genKey(32);LS.set('xt-id',myId);LS.set('xt-secret',mySecret);
@@ -218,19 +218,29 @@ function listen(){if(chan)sb.removeChannel(chan);
     online=new Set(Object.keys(chan.presenceState()));setSync(sync);if(tab==='dk')render()})
   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'sessions',filter:'code=eq.'+room},p=>{
     const n=p.new;if(!n||chan!==c||leaving)return;setMembers(n.members);
-    if(n.version>ver)applyRemote(n.state,n.version);
+    if(n.state&&myPushIds.has(n.state.pushId)){ver=Math.max(ver,n.version)}
+    else if(n.version>ver){applyRemote(n.state,n.version);if(pendingOps.length)replay()}
     if(!members.some(m=>m.id===myId)){leaveLocal();toast('Bạn không còn trong phòng');return}
     render();setSync('ok')})
   .subscribe(st=>{if(st==='SUBSCRIBED'){setSync('ok');chan.track({name:me})}else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')setSync('err')})}
 async function pull(code){const {data,error}=await sb.from('sessions').select('state,version,members').eq('code',code).maybeSingle();
   if(error)throw error;if(!data)return false;members=data.members||[];applyRemote(data.state,data.version);return true}
 const errOf=e=>String(e&&e.message||e);
-async function push(){if(!sb||!room||!isHost())return;setSync('busy');S.by=me;const snap=JSON.parse(JSON.stringify(S));
-  try{const {data,error}=await sb.rpc('save_session',{...auth(),p_version:ver,p_state:snap});
-    if(error){if(/not_allowed|not_member/.test(errOf(error))){await pull(room);render();setSync('ok');toast('Bạn không còn quyền sửa — đã tải lại dữ liệu');return}throw error}
-    if(data===-1){await pull(room);render();toast('Có người vừa cập nhật trước bạn — đã tải bản mới nhất, hãy thao tác lại')}
-    else ver=data;
-    setSync('ok')}catch(e){setSync('err');toast('Không lưu lên nhóm được — kiểm tra mạng')}}
+/* Nhiều người cùng sửa: mỗi thao tác được giữ lại dưới dạng hàm (pendingOps). Nếu máy khác lưu trước,
+   app tải bản mới nhất rồi làm lại các thao tác chưa lưu trên bản đó, thay vì bỏ chúng đi. */
+function replay(){replaying=true;try{for(const f of pendingOps){try{f()}catch(e){}}}finally{replaying=false}LS.set('xt-state',S)}
+async function push(){if(!sb||!room||!isHost())return;
+  for(let attempt=0;attempt<6;attempt++){
+    setSync('busy');S.by=me;S.pushId=uid();myPushIds.add(S.pushId);const n=pendingOps.length,snap=JSON.parse(JSON.stringify(S));
+    try{const {data,error}=await sb.rpc('save_session',{...auth(),p_version:ver,p_state:snap});
+      if(error){if(/not_allowed|not_member/.test(errOf(error))){pendingOps=[];await pull(room);render();setSync('ok');toast('Bạn không còn quyền sửa — đã tải lại dữ liệu');return}throw error}
+      if(data===-1){await pull(room);replay();render();continue}
+      ver=Math.max(ver,data);pendingOps.splice(0,n);setSync('ok');return}
+    catch(e){setSync('err');toast('Không lưu lên nhóm được — kiểm tra mạng');return}}
+  pendingOps=[];await pull(room);render();setSync('ok');toast('Nhiều người đang sửa cùng lúc — chưa lưu được thao tác vừa rồi, hãy làm lại')}
+/* Chạy một thao tác sửa dữ liệu buổi: làm ngay trên máy, rồi lưu lên phòng (tự làm lại nếu cần). */
+function commit(fn){if(!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');render();return}
+  fn();if(room&&sb)pendingOps.push(fn);save();render()}
 const queuePush=()=>{queue=queue.then(push)};
 function needName(next,code){if(me){next();return}pending={next,code};nameBox()}
 function nameBox(){const el=$('#namebox');if(!pending){el.hidden=true;el.innerHTML='';return}
@@ -280,7 +290,7 @@ function roomBox(){
   <div class="mems">${members.map(row).join('')}</div>
   ${own?`<p class="mut">Khi bạn rời phòng, quyền chủ phòng tự chuyển cho ${next?`<b>${esc(next.name)}</b> (người vào sớm nhất còn lại)`:'người vào phòng tiếp theo'}.</p>`:''}
   <div class="row"><button class="btn pri" data-a="invite">${I('copy')}Sao chép link mời</button><button class="btn" data-a="rename">${I('user-round-pen')}Đổi tên</button><button class="btn warn ${isArmed(lk)?'armed':''}" data-a="leave">${I('log-out')}${isArmed(lk)?'Bấm lần nữa để rời':'Rời phòng'}</button></div>`}
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
+function toast(m){if(replaying)return;const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
 function arm(k){if(armed.k===k&&Date.now()<armed.t){armed.k=null;return true}armed={k,t:Date.now()+3000};setTimeout(()=>{if(armed.k===k){armed.k=null;render()}},3100);render();return false}
 const ART=`<svg class="art" viewBox="0 0 140 90" aria-hidden="true"><rect x="8" y="22" width="124" height="60" rx="8" fill="var(--kit)"/><rect x="16" y="29" width="108" height="46" fill="var(--court)" stroke="#fff" stroke-width="2"/><line x1="70" y1="22" x2="70" y2="82" stroke="#fff" stroke-width="3"/><line x1="16" y1="52" x2="51" y2="52" stroke="#fff" stroke-width="2"/><line x1="89" y1="52" x2="124" y2="52" stroke="#fff" stroke-width="2"/><circle cx="108" cy="13" r="9" fill="var(--ball)" stroke="rgba(0,0,0,.25)"/><path d="M99 11c6 3 12 3 18 0" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.4"/></svg>`;
 const empty=(t,x,act='')=>`<div class="empty">${ART}<b>${t}</b><span>${x}</span>${act}</div>`;
@@ -372,7 +382,8 @@ function startMatch(ci){const c=S.court[ci];if(c.st!=='prop')return;const t=Date
   S.players.forEach(p=>{if(ids.includes(p.id)){c.snap[p.id]=[p.streak,p.sat];p.streak++;p.sat=0}
     else if(p.st==='in'&&!capped(p)){c.snap[p.id]=[p.streak,p.sat];p.sat++;if(onCourt(p.id)<0)p.streak=0}});
   c.st='play';c.startAt=t;c.no=++S.no;c.skip=[];S.court.forEach((d,i)=>{if(d.st==='idle')propose(i)})}
-function finish(){const ci=sheet.ci,c=S.court[ci],sa=+sheet.a,sb=+sheet.b;if(sheet.a===''||sheet.b===''||(sa===sb&&!S.draw)||c.st!=='play')return;
+function finish(sh=sheet){const ci=sh.ci,c=S.court[ci],sa=+sh.a,sb=+sh.b;if(!c||sh.a===''||sh.b===''||(sa===sb&&!S.draw)||c.st!=='play')return;
+  if(sh.no!=null&&c.no!==sh.no){toast('Trận này đã được nhập điểm ở máy khác');return}
   const t=Date.now(),[A,B]=c.t,nm=id=>P(id)?P(id).name:'?';
   const h={no:c.no,court:ci+1,t:[A.slice(),B.slice()],n:[A.map(nm),B.map(nm)],s:[sa,sb],end:t,prev:{}};
   [...A,...B].forEach(id=>{const p=P(id);if(!p)return;const inA=A.includes(id),own=inA?sa:sb,oth=inA?sb:sa;
@@ -390,7 +401,7 @@ function undo(){const h=S.hist.shift();if(!h)return;const [A,B]=h.t,dec=(o,k)=>{
 function changeCourts(d){const n=Math.min(4,Math.max(1,S.courts+d));if(n===S.courts)return;
   if(n<S.courts){const last=S.court[S.courts-1];if(last&&last.st==='play'){toast(`${U()} ${S.courts} đang thi đấu`);return}S.court.splice(n)}
   S.courts=n;ensureCourts();reproposeAll()}
-function addRule(){const a=$('#ra').value,b=$('#rb').value,type=$('#rt').value,hard=$('#rh').value==='1';
+function addRule(x){const {a,b,type,hard}=x||{a:$('#ra').value,b:$('#rb').value,type:$('#rt').value,hard:$('#rh').value==='1'};
   if(!a||!b||a===b){toast('Chọn hai người khác nhau');return}
   if(S.rules.some(r=>r.type===type&&pk(r.a,r.b)===pk(a,b))){toast('Điều kiện này đã có');return}
   S.rules.push({id:uid(),a,b,type,hard});reproposeAll()}
@@ -488,29 +499,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   if(MUT.has(a)&&!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');return}
   switch(a){
   case 'tab':tab=d.v;LS.set('xt-tab',tab);render();{const v=$('#view');v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter')}try{scrollTo(0,0)}catch(err){}return;
-  case 'start':startMatch(+d.c);break;
-  case 'swap':{const c=S.court[+d.c];if(c.key)c.skip.push(c.key);propose(+d.c);if(c.st==='prop')toast('Đã đổi sang phương án tốt kế tiếp')}break;
-  case 'propose':propose(+d.c);if(S.court[+d.c].st!=='prop')toast(S.court[+d.c].msg);break;
-  case 'score':sheet={ci:+d.c,a:'',b:''};renderSheet();return;
-  case 'cancel':if(!arm('cancel'+d.c))return;{const c=S.court[+d.c];if(c.snap)for(const [id,v] of Object.entries(c.snap)){const p=P(id);if(p){p.streak=v[0];p.sat=v[1]}}c.snap=null;c.st='idle';c.t=null;refresh([])}break;
-  case 'arrive':setSt(d.id,'in');break;
-  case 'st':setSt(d.id,d.v);break;
-  case 'del':{if(onCourt(d.id)>=0){toast('Người này đang thi đấu');return}if(!arm('del'+d.id))return;S.players=S.players.filter(p=>p.id!==d.id);refresh([d.id])}break;
+  case 'score':{const c=S.court[+d.c];sheet={ci:+d.c,no:c?c.no:null,a:'',b:''};renderSheet()}return;
   case 'g':addG=d.v;document.querySelectorAll('[data-a=g]').forEach(x=>x.classList.toggle('on',x.dataset.v===addG));return;
-  case 'radd':{const r=roster[+d.i];if(r)addPlayer(r.n,r.g)}break;
-  case 'raddall':roster.filter(r=>!S.players.some(p=>p.name===r.n)).forEach(r=>addPlayer(r.n,r.g));break;
-  case 'rdel':roster.splice(+d.i,1);break;
-  case 'courts':changeCourts(+d.d);break;
-  case 'cap':{S.maxMatches=Math.max(0,Math.min(99,(S.maxMatches||0)+ +d.d));reproposeAll()}break;
-  case 'rot':{const f=d.f2;S[f]=Math.max(0,Math.min(9,(S[f]||0)+ +d.d));reproposeAll()}break;
-  case 'sport':if(S.court.some(c=>c.st==='play'))return;applySport(S,d.v);reproposeAll();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`);break;
-  case 'k':{if(S.court.some(c=>c.st==='play'))return;const n=Math.min(6,Math.max(1,S.k+ +d.d));if(n===S.k)return;S.k=n;reproposeAll()}break;
-  case 'unit':S.unit=d.v;break;
-  case 'grace':S.grace=+d.v;break;
-  case 'ruleadd':addRule();break;
-  case 'ruledel':S.rules=S.rules.filter(r=>r.id!==d.id);reproposeAll();break;
-  case 'new':if(!arm('new'))return;newSession();break;
-  case 'undo':if(!arm('undo'))return;undo();break;
+  case 'rdel':roster.splice(+d.i,1);save();render();return;
   case 'copy':copySummary();return;
   case 'mkroom':createRoom();return;
   case 'join':joinRoom($('#rcode').value);return;
@@ -522,20 +513,51 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'sd':sheet[d.k]=Math.max(0,(sheet[d.k]===''?0:sheet[d.k])+ +d.d);renderSheet();return;
   case 's11':sheet[d.k]=S.target;renderSheet();return;
   case 'sclose':sheet=null;renderSheet();return;
-  case 'ssave':finish();sheet=null;renderSheet();break;
-  default:return}
-  save();render()});
+  case 'cancel':if(!arm('cancel'+d.c))return;break;
+  case 'del':if(onCourt(d.id)>=0){toast('Người này đang thi đấu');return}if(!arm('del'+d.id))return;break;
+  case 'new':if(!arm('new'))return;break;
+  case 'undo':if(!arm('undo'))return;break;
+  case 'sport':case 'k':if(S.court.some(c=>c.st==='play'))return;break;
+  }
+  // Chụp lại những gì người dùng đang thấy lúc bấm, để làm lại đúng ý nếu máy khác vừa lưu trước
+  const ci=+d.c,c0=S.court[ci],x={key:c0&&c0.key,no:c0&&c0.no,id:d.id,v:d.v};
+  switch(a){
+  case 'start':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='prop'||c.key!==x.key){toast('Đề xuất ở '+U().toLowerCase()+' '+(ci+1)+' vừa đổi ở máy khác — xem lại rồi bấm Bắt đầu');return}startMatch(ci)});
+  case 'swap':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='prop'||c.key!==x.key)return;c.skip.push(c.key);propose(ci);if(c.st==='prop')toast('Đã đổi sang phương án tốt kế tiếp')});
+  case 'propose':return commit(()=>{if(!S.court[ci]||S.court[ci].st==='play')return;propose(ci);if(S.court[ci].st!=='prop')toast(S.court[ci].msg)});
+  case 'cancel':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='play'||c.no!==x.no)return;if(c.snap)for(const [id,v] of Object.entries(c.snap)){const p=P(id);if(p){p.streak=v[0];p.sat=v[1]}}c.snap=null;c.st='idle';c.t=null;refresh([])});
+  case 'arrive':return commit(()=>setSt(x.id,'in'));
+  case 'st':return commit(()=>setSt(x.id,x.v));
+  case 'del':return commit(()=>{if(onCourt(x.id)>=0)return;S.players=S.players.filter(p=>p.id!==x.id);refresh([x.id])});
+  case 'radd':{const r=roster[+d.i];if(r)commit(()=>addPlayer(r.n,r.g))}return;
+  case 'raddall':{const rs=roster.filter(r=>!S.players.some(p=>p.name===r.n)).map(r=>({...r}));return commit(()=>rs.forEach(r=>addPlayer(r.n,r.g)))}
+  case 'courts':{const n=Math.min(4,Math.max(1,S.courts+ +d.d));return commit(()=>changeCourts(n-S.courts))}
+  case 'cap':{const n=Math.max(0,Math.min(99,(S.maxMatches||0)+ +d.d));return commit(()=>{S.maxMatches=n;reproposeAll()})}
+  case 'rot':{const f=d.f2,n=Math.max(0,Math.min(9,(S[f]||0)+ +d.d));return commit(()=>{S[f]=n;reproposeAll()})}
+  case 'sport':return commit(()=>{if(S.court.some(c=>c.st==='play'))return;applySport(S,x.v);reproposeAll();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`)});
+  case 'k':{const n=Math.min(6,Math.max(1,S.k+ +d.d));if(n===S.k)return;return commit(()=>{if(S.court.some(c=>c.st==='play'))return;S.k=n;reproposeAll()})}
+  case 'unit':return commit(()=>{S.unit=x.v});
+  case 'grace':return commit(()=>{S.grace=+x.v});
+  case 'ruleadd':{const r={a:$('#ra').value,b:$('#rb').value,type:$('#rt').value,hard:$('#rh').value==='1'};return commit(()=>addRule(r))}
+  case 'ruledel':return commit(()=>{S.rules=S.rules.filter(r=>r.id!==x.id);reproposeAll()});
+  case 'new':return commit(()=>newSession());
+  case 'undo':return commit(()=>undo());
+  case 'ssave':{const sh={...sheet};sheet=null;renderSheet();return commit(()=>finish(sh))}
+  }});
 document.addEventListener('submit',e=>{if(e.target.id==='namef'){e.preventDefault();const v=$('#mename').value.trim().replace(/\s+/g,' ');
     if(v.length<2){$('#nmerr').textContent='Nhập tên ít nhất 2 ký tự';return}
     me=v.slice(0,24);LS.set('xt-me',me);const p=pending;pending=null;nameBox();if(p)p.next();return}
-  if(e.target.id!=='addf')return;e.preventDefault();if(addPlayer($('#nm').value,addG)){save();render();const i=$('#nm');if(i)i.focus()}});
+  if(e.target.id!=='addf')return;e.preventDefault();const nm=$('#nm').value,g=addG;
+  if(!isHost()){toast('Chỉ người quản lý phòng mới thao tác được');return}
+  if(!nm.trim()){toast('Nhập tên người chơi');return}if(S.players.some(p=>p.name.toLowerCase()===nm.trim().toLowerCase())){toast(`${nm.trim()} đã có trong buổi`);return}
+  commit(()=>addPlayer(nm,g));const i=$('#nm');if(i){i.value='';i.focus()}});
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.dataset&&t.dataset.cap){if(!isHost()){render();return}const p=P(t.dataset.cap);if(p){p.cap=+t.value||0;refresh([p.id]);save();render()}return}
-  if(t.id==='restsel'){if(!isHost()){render();return}S.maxRest=+t.value;reproposeAll();save();render();return}
-  if(t.id==='sportsel'){if(S.court.some(c=>c.st==='play')){render();return}applySport(S,t.value);reproposeAll();save();render();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`);return}
-  if(t.id==='draw'){S.draw=t.checked;save();render();return}
-  if(t.id==='target'){S.target=Math.max(0,Math.min(99,Math.floor(+t.value)||0));save();render();return}
-  if(t.id==='sname'){S.sname=t.value.trim().slice(0,24)||'Môn khác';save();render();return}if(t.dataset&&t.dataset.f){S.fmt[t.dataset.f]=t.checked;reproposeAll();save();render()}});
+  if(t.dataset&&t.dataset.cap){const id=t.dataset.cap,v=+t.value||0;return commit(()=>{const p=P(id);if(p){p.cap=v;refresh([id])}})}
+  if(t.id==='restsel'){const v=+t.value;return commit(()=>{S.maxRest=v;reproposeAll()})}
+  if(t.id==='sportsel'){if(S.court.some(c=>c.st==='play')){render();return}const v=t.value;return commit(()=>{if(S.court.some(c=>c.st==='play'))return;applySport(S,v);reproposeAll();toast(`Đã chuyển sang ${SN()} — ${S.k} đấu ${S.k}`)})}
+  if(t.id==='draw'){const v=t.checked;return commit(()=>{S.draw=v})}
+  if(t.id==='target'){const v=Math.max(0,Math.min(99,Math.floor(+t.value)||0));return commit(()=>{S.target=v})}
+  if(t.id==='sname'){const v=t.value.trim().slice(0,24)||'Môn khác';return commit(()=>{S.sname=v})}if(t.dataset&&t.dataset.f){const f=t.dataset.f,v=t.checked;return commit(()=>{S.fmt[f]=v;reproposeAll()})}});
 document.addEventListener('input',e=>{const t=e.target;if(sheet&&(t.id==='s-a'||t.id==='s-b')){sheet[t.id.slice(2)]=t.value===''?'':Math.max(0,Math.floor(+t.value));updRes()}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'){sheet=null;renderSheet()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet){sheet=null;renderSheet()}});

@@ -48,10 +48,16 @@ class AppController extends ChangeNotifier {
   bool joining = false;
   bool _leaving = false;
   Future<void> _queue = Future.value();
+  // Thao tác chưa lưu lên phòng: nếu máy khác lưu trước, làm lại chúng trên dữ liệu mới nhất
+  final List<String? Function(Engine)> _pending = [];
+  final Set<String> _myPushIds = {};
+  bool _replaying = false;
 
   final _msg = StreamController<String>.broadcast();
   Stream<String> get messages => _msg.stream;
-  void toast(String m) => _msg.add(m);
+  void toast(String m) {
+    if (!_replaying) _msg.add(m);
+  }
 
   bool get syncEnabled => sb != null;
   String get myRole {
@@ -142,7 +148,10 @@ class AppController extends ChangeNotifier {
     final err = fn(engine);
     if (err != null) toast(err);
     _saveLocal();
-    if (room != null) _queue = _queue.then((_) => _push());
+    if (room != null) {
+      _pending.add(fn);
+      _queue = _queue.then((_) => _push());
+    }
     notifyListeners();
     return err;
   }
@@ -227,7 +236,13 @@ class AppController extends ChangeNotifier {
             final n = payload.newRecord;
             _setMembers(n['members']);
             final v = (n['version'] as num).toInt();
-            if (v > ver) _applyRemote(n['state'], v);
+            final st = n['state'];
+            if (st is Map && _myPushIds.contains(st['pushId'])) {
+              ver = max(ver, v);
+            } else if (v > ver) {
+              _applyRemote(st, v);
+              if (_pending.isNotEmpty) _replay();
+            }
             if (!members.any((m) => m.id == myId)) {
               _leaveLocal();
               toast('Bạn không còn trong phòng');
@@ -249,44 +264,80 @@ class AppController extends ChangeNotifier {
         });
   }
 
+  void _replay() {
+    _replaying = true;
+    try {
+      for (final f in _pending) {
+        try {
+          f(engine);
+        } catch (_) {}
+      }
+    } finally {
+      _replaying = false;
+    }
+    _saveLocal();
+  }
+
   Future<void> _push() async {
     final client = sb;
     final code = room;
     if (client == null || code == null || !canEdit) return;
-    sync = 'busy';
-    notifyListeners();
-    s.by = me;
-    try {
-      final res = await client.rpc('save_session', params: {
-        'p_code': code,
-        'p_member': myId,
-        'p_secret': mySecret,
-        'p_version': ver,
-        'p_state': s.toJson(),
-      });
-      final v = (res as num).toInt();
-      if (v == -1) {
-        await _pull(code);
-        toast('Có người vừa cập nhật trước bạn — đã tải bản mới nhất, hãy thao tác lại');
-      } else {
-        ver = v;
-      }
-      sync = 'ok';
-    } on PostgrestException catch (e) {
-      if (e.message.contains('not_allowed') || e.message.contains('not_member')) {
-        try {
+    for (var attempt = 0; attempt < 6; attempt++) {
+      sync = 'busy';
+      notifyListeners();
+      s.by = me;
+      final pid = uid(10);
+      s.pushId = pid;
+      _myPushIds.add(pid);
+      final n = _pending.length;
+      try {
+        final res = await client.rpc('save_session', params: {
+          'p_code': code,
+          'p_member': myId,
+          'p_secret': mySecret,
+          'p_version': ver,
+          'p_state': s.toJson(),
+        });
+        final v = (res as num).toInt();
+        if (v == -1) {
+          // Máy khác vừa lưu trước: tải bản mới nhất rồi làm lại các thao tác chưa lưu
           await _pull(code);
-        } catch (_) {}
+          _replay();
+          notifyListeners();
+          continue;
+        }
+        ver = max(ver, v);
+        _pending.removeRange(0, min(n, _pending.length));
         sync = 'ok';
-        toast('Bạn không còn quyền sửa — đã tải lại dữ liệu');
-      } else {
+        notifyListeners();
+        return;
+      } on PostgrestException catch (e) {
+        if (e.message.contains('not_allowed') || e.message.contains('not_member')) {
+          _pending.clear();
+          try {
+            await _pull(code);
+          } catch (_) {}
+          sync = 'ok';
+          toast('Bạn không còn quyền sửa — đã tải lại dữ liệu');
+        } else {
+          sync = 'err';
+          toast('Không lưu lên nhóm được — kiểm tra mạng');
+        }
+        notifyListeners();
+        return;
+      } catch (_) {
         sync = 'err';
         toast('Không lưu lên nhóm được — kiểm tra mạng');
+        notifyListeners();
+        return;
       }
-    } catch (_) {
-      sync = 'err';
-      toast('Không lưu lên nhóm được — kiểm tra mạng');
     }
+    _pending.clear();
+    try {
+      await _pull(code);
+    } catch (_) {}
+    sync = 'ok';
+    toast('Nhiều người đang sửa cùng lúc — chưa lưu được thao tác vừa rồi, hãy làm lại');
     notifyListeners();
   }
 

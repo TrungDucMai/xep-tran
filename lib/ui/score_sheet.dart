@@ -114,7 +114,8 @@ class _ScoreSheetState extends State<ScoreSheet> {
                 onPressed: ok
                     ? () {
                         final ids = [...t[0], ...t[1]];
-                        final err = widget.ctrl.act((e) => e.finish(widget.ci, a!, b!));
+                        final no = c.no;
+                        final err = widget.ctrl.act((e) => e.finish(widget.ci, a!, b!, no: no));
                         if (err == null) {
                           final full = ids.map(e.player).whereType<Player>().where(e.capped).map((p) => p.name).toList();
                           final next = s.court[widget.ci].st == 'prop'

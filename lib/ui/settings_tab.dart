@@ -264,10 +264,13 @@ class _SettingsTabState extends State<SettingsTab> {
               value: s.target,
               enabled: edit,
               zeroLabel: 'Không',
-              onChanged: (d) => c.act((e) {
-                e.s.target = (e.s.target + d).clamp(0, 99);
-                return null;
-              }),
+              onChanged: (d) {
+                final v = (s.target + d).clamp(0, 99);
+                c.act((e) {
+                  e.s.target = v;
+                  return null;
+                });
+              },
             ),
           ]),
           const SizedBox(height: 8),
@@ -325,10 +328,13 @@ class _SettingsTabState extends State<SettingsTab> {
               value: s.maxStreak,
               enabled: edit,
               zeroLabel: 'Tắt',
-              onChanged: (d) => c.act((e) {
-                e.setRotation(maxStreak: e.s.maxStreak + d);
-                return null;
-              }),
+              onChanged: (d) {
+                final v = s.maxStreak + d;
+                c.act((e) {
+                  e.setRotation(maxStreak: v);
+                  return null;
+                });
+              },
             ),
           ]),
           const SizedBox(height: 8),
@@ -338,10 +344,13 @@ class _SettingsTabState extends State<SettingsTab> {
               value: s.maxMatches,
               enabled: edit,
               zeroLabel: 'Không',
-              onChanged: (d) => c.act((e) {
-                e.setMaxMatches(e.s.maxMatches + d);
-                return null;
-              }),
+              onChanged: (d) {
+                final v = s.maxMatches + d;
+                c.act((e) {
+                  e.setMaxMatches(v);
+                  return null;
+                });
+              },
             ),
           ]),
           _hint(e.eligibleCount >= 2 * s.k

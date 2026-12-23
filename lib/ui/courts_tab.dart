@@ -81,7 +81,10 @@ class CourtsTab extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                    onPressed: () => ctrl.act((e) => e.changeCourts(1)),
+                    onPressed: () {
+                      final target = s.courts + 1; // số sân muốn có, để bấm cùng lúc ở hai máy không thành 2 sân thừa
+                      ctrl.act((e) => e.changeCourts(target - e.s.courts));
+                    },
                     icon: const Icon(Icons.add),
                     label: Text('Thêm $unit ${s.courts + 1}'),
                   ),
@@ -89,7 +92,10 @@ class CourtsTab extends StatelessWidget {
               if (s.courts > 1 && s.court.length >= s.courts && s.court[s.courts - 1].st != 'play')
                 IconButton(
                   tooltip: 'Bỏ $unit ${s.courts}',
-                  onPressed: () => ctrl.act((e) => e.changeCourts(-1)),
+                  onPressed: () {
+                    final target = s.courts - 1;
+                    ctrl.act((e) => e.changeCourts(target - e.s.courts));
+                  },
                   icon: const Icon(Icons.delete_outline),
                 ),
             ]),
@@ -163,18 +169,18 @@ class CourtCard extends StatelessWidget {
     if (ctrl.canEdit) {
       if (c.st == 'prop') {
         buttons.add(FilledButton.icon(
-          onPressed: () => ctrl.act((e) {
-            e.startMatch(ci);
-            return null;
-          }),
+          onPressed: () {
+            final key = c.key;
+            ctrl.act((e) => e.startIfCurrent(ci, key));
+          },
           icon: const Icon(Icons.play_arrow),
           label: const Text('Bắt đầu'),
         ));
         buttons.add(OutlinedButton.icon(
-          onPressed: () => ctrl.act((e) {
-            e.swap(ci);
-            return null;
-          }),
+          onPressed: () {
+            final key = c.key;
+            ctrl.act((e) => e.swapIfCurrent(ci, key));
+          },
           icon: const Icon(Icons.shuffle),
           label: const Text('Đổi đề xuất'),
         ));
@@ -186,13 +192,9 @@ class CourtCard extends StatelessWidget {
         ));
         buttons.add(TextButton.icon(
           onPressed: () async {
+            final no = c.no;
             final ok = await confirm(context, 'Hủy trận?', 'Trận này sẽ không được tính, người chơi quay lại hàng chờ.', ok: 'Hủy trận', danger: true);
-            if (ok) {
-              ctrl.act((e) {
-                e.cancelMatch(ci);
-                return null;
-              });
-            }
+            if (ok) ctrl.act((e) => e.cancelIfCurrent(ci, no));
           },
           icon: const Icon(Icons.close),
           label: const Text('Hủy trận'),

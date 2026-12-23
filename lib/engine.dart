@@ -178,6 +178,7 @@ class SessionState {
   bool sample, draw;
   String sport, unit, sname;
   String? by;
+  String? pushId; // đánh dấu bản lưu của máy nào, để bỏ qua tin realtime của chính mình
 
   SessionState({
     this.startAt,
@@ -202,6 +203,7 @@ class SessionState {
     this.unit = 'Sân',
     this.sname = 'Pickleball',
     this.by,
+    this.pushId,
   })  : fmt = fmt ?? {'MM': true, 'FF': true, 'MX': true, 'LECH': true, 'BAL': true},
         players = players ?? [],
         rules = rules ?? [],
@@ -263,6 +265,7 @@ class SessionState {
       oc: counts(j['oc']),
       sample: _b(j['sample']),
       by: j['by'] as String?,
+      pushId: j['pushId'] as String?,
     );
     if (j['sport'] == null) {
       s.applySport('pickleball');
@@ -285,7 +288,7 @@ class SessionState {
         'hist': hist.map((h) => h.toJson()).toList(),
         'pc': pc, 'oc': oc, 'no': no, 'sample': sample,
         'sport': sport, 'k': k, 'unit': unit, 'target': target, 'draw': draw, 'sname': sname,
-        'maxRest': maxRest, 'restV2': true, 'maxStreak': maxStreak, 'maxMatches': maxMatches, 'by': by,
+        'maxRest': maxRest, 'restV2': true, 'maxStreak': maxStreak, 'maxMatches': maxMatches, 'by': by, 'pushId': pushId,
       };
 }
 
@@ -600,6 +603,30 @@ class Engine {
     refresh([]);
   }
 
+  // Các thao tác kèm điều kiện "vẫn là thứ người dùng đang thấy": khi máy khác vừa lưu trước,
+  // app làm lại thao tác trên dữ liệu mới nhất, và bỏ qua nếu sân đã đổi.
+  String? startIfCurrent(int ci, String? key) {
+    if (ci >= s.court.length) return null;
+    final c = s.court[ci];
+    if (c.st != 'prop' || c.key != key) return 'Đề xuất ở ${s.unit} ${ci + 1} vừa đổi ở máy khác — xem lại rồi bấm Bắt đầu';
+    startMatch(ci);
+    return null;
+  }
+
+  String? swapIfCurrent(int ci, String? key) {
+    if (ci >= s.court.length) return null;
+    final c = s.court[ci];
+    if (c.st == 'prop' && c.key == key) swap(ci);
+    return null;
+  }
+
+  String? cancelIfCurrent(int ci, int no) {
+    if (ci >= s.court.length) return null;
+    final c = s.court[ci];
+    if (c.st == 'play' && c.no == no) cancelMatch(ci);
+    return null;
+  }
+
   void swap(int ci) {
     final c = s.court[ci];
     if (c.key != null) c.skip.add(c.key!);
@@ -706,9 +733,11 @@ class Engine {
     refresh([]);
   }
 
-  String? finish(int ci, int sa, int sb) {
+  String? finish(int ci, int sa, int sb, {int? no}) {
+    if (ci >= s.court.length) return 'Trận này không còn diễn ra';
     final c = s.court[ci];
     if (c.st != 'play' || c.t == null) return 'Trận này không còn diễn ra';
+    if (no != null && c.no != no) return 'Trận này đã được nhập điểm ở máy khác';
     if (sa == sb && !s.draw) return 'Điểm không được hòa';
     final t = now();
     final a = c.t![0], b = c.t![1];
