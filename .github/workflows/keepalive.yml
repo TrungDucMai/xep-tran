@@ -1,0 +1,21 @@
+# Giữ cho project Supabase (gói miễn phí) không bị tạm dừng sau 7 ngày không ai dùng.
+# Mỗi 5 ngày GitHub tự đọc 1 dòng từ database. Khóa dưới đây là khóa công khai (anon), giống khóa trong docs/index.html.
+name: Giữ database hoạt động
+
+on:
+  schedule:
+    - cron: "17 2 */5 * *"   # 09:17 giờ Việt Nam, ngày 1, 6, 11, 16, 21, 26, 31 hằng tháng
+  workflow_dispatch:          # cho phép bấm chạy tay trong tab Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Đọc 1 dòng từ bảng sessions
+        run: |
+          code=$(curl -s -o /tmp/out.json -w "%{http_code}" \
+            "https://grkrazvfhznnqtuuzbtm.supabase.co/rest/v1/sessions?select=code&limit=1" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdya3JhenZmaHpubnF0dXV6YnRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDk5NTcsImV4cCI6MjExMjk4NTk1N30.atiN4gyZ5pXB0zcqCaoSHJto6H89LegN9qMxahv0qQI" \
+            -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdya3JhenZmaHpubnF0dXV6YnRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MDk5NTcsImV4cCI6MjExMjk4NTk1N30.atiN4gyZ5pXB0zcqCaoSHJto6H89LegN9qMxahv0qQI")
+          echo "HTTP $code"; cat /tmp/out.json; echo
+          test "$code" = "200"
