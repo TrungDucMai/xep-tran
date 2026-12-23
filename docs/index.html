@@ -601,10 +601,10 @@ const ADV={
 function vDk(){const locked=S.court.some(c=>c.st==='play'),host=isHost();
   return `<h1>Cài đặt</h1>
   <div class="card">
-    <div class="srow"><span class="l"><b>Môn</b>${locked?'<small>đổi sau khi các trận kết thúc</small>':''}</span>${selw('sportsel',Object.entries(SPORTS).map(([k,x])=>`<option value="${k}" ${S.sport===k?'selected':''}>${x.n} · ${x.k===1?'đơn':x.k===2?'đôi':x.k+' đấu '+x.k}</option>`).join(''),locked||!host?'disabled':'')}</div>
+    <div class="srow"><span class="l"><b>Môn</b>${locked?'<small>đổi sau khi các trận kết thúc</small>':''}</span>${selw('sportsel',Object.entries(SPORTS).map(([k,x])=>`<option value="${k}" ${S.sport===k?'selected':''}>${x.n} · ${x.k===1?'đơn':x.k===2?'đôi':x.k+' đấu '+x.k}</option>`).join(''),(locked||!host?'disabled ':'')+'aria-label="Môn thể thao"')}</div>
     <div class="srow"><span class="l"><b>Số ${U().toLowerCase()}</b></span>${stepper('courts',S.courts,'số '+U().toLowerCase())}</div>
     <div class="srow"><span class="l"><b>Số trận tối đa</b><small>mỗi người, cả buổi</small></span>${stepper('cap',S.maxMatches||'Không','số trận tối đa')}</div>
-    <div class="srow"><span class="l"><b>Nghỉ tối đa</b><small>trận liên tiếp</small></span>${selw('restsel',restOpts(),host?'':'disabled')}</div>
+    <div class="srow"><span class="l"><b>Nghỉ tối đa</b><small>trận liên tiếp</small></span>${selw('restsel',restOpts(),(host?'':'disabled ')+'aria-label="Nghỉ tối đa"')}</div>
   </div>
   ${S.maxRest>0&&eligibleN()>=2*S.k&&S.maxRest<restAuto()?`<p class="mut"><span class="hot">Nghỉ tối đa ${S.maxRest} thấp hơn mức Tự động (${restAuto()})</span> — mọi người sẽ phải gặp lại đối thủ nhiều.</p>`:''}
   <div class="hrow"><h2>Nâng cao</h2></div>
