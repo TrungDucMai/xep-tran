@@ -154,6 +154,63 @@ class CourtCard extends StatelessWidget {
   final int ci;
   final Map<String, Metric> m;
 
+  /// Chọn người vào thay [outId] ở trận sắp tới.
+  Future<void> _pick(BuildContext context, String outId) async {
+    final s = ctrl.s;
+    final e = ctrl.engine;
+    final c = s.court[ci];
+    final key = c.key;
+    final side = c.t![0].contains(outId) ? 0 : 1;
+    final busy = e.busy(-1);
+    final free = s.players.where((p) => p.st == 'in' && !busy.containsKey(p.id)).toList()
+      ..sort((x, y) {
+        final cx = e.capped(x) ? 1 : 0, cy = e.capped(y) ? 1 : 0;
+        return cx != cy ? cx - cy : e.prio(m, y).compareTo(e.prio(m, x));
+      });
+    final inId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        ListTile row(Player p, String note) => ListTile(
+              title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${p.g == 'M' ? 'Nam' : 'Nữ'} · ${p.played} trận'),
+              trailing: Text(note),
+              onTap: () => Navigator.pop(ctx, p.id),
+            );
+        String note(Player p) => e.capped(p)
+            ? 'Đủ trận'
+            : e.mustPlay(p)
+                ? 'Tới lượt'
+                : e.tired(p)
+                    ? 'Vừa đánh'
+                    : s.startAt == null
+                        ? 'Sẵn sàng'
+                        : 'Chờ ${p.sat} trận';
+        return ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+          children: [
+            ListTile(
+              title: Text('Đổi ${e.player(outId)?.name ?? ''}', style: Theme.of(ctx).textTheme.titleLarge),
+              subtitle: Text('${s.unit} ${ci + 1} · chọn người vào thay'),
+            ),
+            if (free.isEmpty) const ListTile(title: Text('Không có ai đang chờ.')),
+            for (final p in free) row(p, note(p)),
+            for (final id in c.t![1 - side])
+              if (e.player(id) != null) row(e.player(id)!, 'Đối thủ'),
+            for (final (i, d) in s.court.indexed)
+              if (i != ci && d.st == 'prop' && d.t != null)
+                for (final id in d.t!.expand((tm) => tm))
+                  if (e.player(id) != null) row(e.player(id)!, '${s.unit} ${i + 1}'),
+          ],
+        );
+      },
+    );
+    if (inId != null) ctrl.act((e) => e.replaceIfCurrent(ci, key, outId, inId));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ctrl.s;
@@ -163,7 +220,7 @@ class CourtCard extends StatelessWidget {
     final label = c.st == 'play' ? 'Đang thi đấu' : (c.st == 'prop' ? 'Chờ xác nhận' : 'Trống');
     final chipColor = c.st == 'play' ? Color(s.sportInfo.ball) : (c.st == 'prop' ? cs.primaryContainer : cs.surfaceContainerHighest);
     final names = c.t?.map((tm) => tm.map((id) => e.player(id)?.name ?? '?').toList()).toList();
-    final why = e.reason(ci, m);
+    final why = c.st == 'prop' && c.manual ? ['Bạn tự chọn', ...e.manualNotes(c)].join(' · ') : e.reason(ci, m);
 
     final buttons = <Widget>[];
     if (ctrl.canEdit) {
@@ -239,6 +296,7 @@ class CourtCard extends StatelessWidget {
               teamSize: s.k,
               teams: names,
               message: c.msg.isEmpty ? '${s.unit} trống' : c.msg,
+              onTapName: ctrl.canEdit && c.st == 'prop' ? (tm, i) => _pick(context, c.t![tm][i]) : null,
             ),
             if (why.isNotEmpty) ...[
               const SizedBox(height: 8),

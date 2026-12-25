@@ -64,11 +64,26 @@ class NamePill extends StatelessWidget {
 
 /// Mặt sân kèm tên hai đội. teams == null thì hiện thông báo ở giữa.
 class CourtView extends StatelessWidget {
-  const CourtView({super.key, required this.sport, required this.teamSize, this.teams, this.message = ''});
+  const CourtView({super.key, required this.sport, required this.teamSize, this.teams, this.message = '', this.onTapName});
   final Sport sport;
   final int teamSize;
   final List<List<String>>? teams;
   final String message;
+
+  /// Chạm vào tên (đội 0/1, vị trí trong đội). null = không đổi được.
+  final void Function(int team, int index)? onTapName;
+
+  Widget _pill(String n, int team, int i, bool many) {
+    final pill = NamePill(n, small: many);
+    final tap = onTapName;
+    if (tap == null) return pill;
+    return Semantics(
+      button: true,
+      label: 'Đổi $n lấy người khác',
+      excludeSemantics: true,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => tap(team, i), child: pill),
+    );
+  }
 
   Widget _team(List<String> names, bool left) {
     final many = teamSize >= 3;
@@ -80,7 +95,7 @@ class CourtView extends StatelessWidget {
         crossAxisAlignment: left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
         children: [
           NamePill(left ? 'XANH' : 'ĐỎ', color: left ? const Color(0xFF1F7FD4) : const Color(0xFFD8432C), small: true),
-          for (final n in names) ...[SizedBox(height: many ? 4 : 10), NamePill(n, small: many)],
+          for (final (i, n) in names.indexed) ...[SizedBox(height: many ? 4 : 10), _pill(n, left ? 0 : 1, i, many)],
         ],
       ),
     );

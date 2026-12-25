@@ -181,6 +181,26 @@ void main() {
       expect(e.s.court[0].relax, isTrue);
     });
 
+    test('tự chọn: đổi người, giữ nguyên khi lập lại đề xuất, bấm Đổi thì về tự động', () {
+      final e = Engine(SessionState(), clock: () => 1700000000000);
+      e.ensureCourts();
+      for (var i = 0; i < 6; i++) {
+        e.addPlayer('P$i', i.isEven ? 'M' : 'F');
+      }
+      final c = e.s.court[0];
+      final out = c.t![0][0];
+      final inn = e.s.players.firstWhere((p) => !c.t!.any((tm) => tm.contains(p.id))).id;
+      expect(e.replaceIfCurrent(0, 'sai', out, inn), isNotNull);
+      expect(e.replaceIfCurrent(0, c.key, out, inn), isNull);
+      expect(c.t![0].contains(inn), isTrue);
+      expect(c.t!.expand((tm) => tm).toSet().length, 4);
+      final key = c.key;
+      e.setFormat('L3F', false);
+      expect(c.key, key);
+      e.swap(0);
+      expect(c.manual, isFalse);
+    });
+
     test('bóng đá mini 5 đấu 5: đủ 5 người mỗi đội, cân bằng số nữ', () {
       final r = simulate(12, 1, sport: 'futsal', matches: 10);
       expect(r.doubleBooked, isFalse);

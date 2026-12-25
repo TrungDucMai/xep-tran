@@ -218,6 +218,8 @@ button.qc{cursor:pointer}.qc.dash{background:none;border:1px dashed var(--line)}
 .ts{border-color:var(--line)}.ts .tn{font-weight:700;font-size:15px;line-height:1.3;min-height:2.6em;display:grid;place-items:center}
 .viewer .hostonly{display:none}
 .ck input{flex:none}
+.pb{display:grid;place-items:center;width:100%;height:100%;min-width:0;padding:2px;border:0;background:none;font:inherit;color:inherit;cursor:pointer}.pb .pn{box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}.pb:hover .pn{box-shadow:inset 0 0 0 2px #fff}.pitch.many .pb{width:auto;height:auto;min-height:36px}
+.why.warn{color:light-dark(#8a4b00,#f1c27a)}
 .links{display:flex;flex-wrap:wrap;gap:0 18px}
 .panel h3{font:700 19px "Barlow Condensed","Be Vietnam Pro",sans-serif;margin:18px 0 8px}
 .steps.guide li{align-items:flex-start;padding:10px 12px}.steps.guide .n{width:26px;height:26px;font-size:13px;margin-top:1px}.steps.guide small{line-height:1.45}.steps.guide small b{color:var(--ink);font-weight:600}
@@ -424,7 +426,7 @@ function search(pool,M,strict,skip,lim){const n2=2*S.k;let best=null;
       const r=bestSplit(trial,M,strict,skip);if(r&&(!best||r.s>best.s+.01)){best=r;const out=sel[i];sel=trial;bench[j]=out;moved=true}}
     if(!moved)break}
   return best}
-function propose(ci){const c=S.court[ci];c.t=null;c.st='idle';c.msg='';c.relax=false;
+function propose(ci){const c=S.court[ci];c.t=null;c.st='idle';c.msg='';c.relax=false;c.manual=false;
   const M=metrics(),b=busy(ci),need=2*S.k;
   const pool=S.players.filter(p=>p.st==='in'&&!b.has(p.id)&&!capped(p)).sort((x,y)=>prio(M,y)-prio(M,x));
   if(pool.length<need){const nFull=S.players.filter(p=>p.st==='in'&&!b.has(p.id)&&capped(p)).length;c.msg=!pool.length&&nFull?'Mọi người rảnh đã đủ số trận tối đa':pool.length?`Cần thêm ${need-pool.length} người rảnh để lập trận ${S.k} đấu ${S.k}`:'Chưa có người rảnh';return}
@@ -435,7 +437,24 @@ function propose(ci){const c=S.court[ci];c.t=null;c.st='idle';c.msg='';c.relax=f
     if(!c.skip.length)break;c.skip=[]}
   c.msg='Không có cách ghép nào thỏa điều kiện bắt buộc — xem tab Điều kiện'}
 function refresh(ids){S.court.forEach((c,i)=>{if(c.st==='prop'&&c.t.flat().some(id=>ids.includes(id)))propose(i)});S.court.forEach((c,i)=>{if(c.st==='idle')propose(i)})}
-function reproposeAll(){S.court.forEach(c=>{if(c.st==='prop'){c.st='idle';c.t=null}});refresh([])}
+function reproposeAll(){S.court.forEach(c=>{if(c.st==='prop'&&!(c.manual&&c.t.every(tm=>tm.length===S.k))){c.st='idle';c.t=null}});refresh([])}
+
+/* ---- Tự chọn người ----
+   Đổi outId ở sân ci lấy inId: người đang chờ, đối thủ trong cùng trận, hoặc người ở đề xuất của sân khác (hai người đổi chỗ).
+   Trận tự chọn (manual) được giữ nguyên khi app lập lại đề xuất, cho tới khi bấm Đổi hoặc có người rời đi. */
+function rekey(c){c.key=tkey(c.t[0].map(id=>({id})),c.t[1].map(id=>({id})));c.manual=true;c.relax=false}
+function replaceIn(ci,outId,inId){const c=S.court[ci],q=P(inId);if(!c||c.st!=='prop'||outId===inId||!c.t.flat().includes(outId))return false;
+  if(!q||q.st!=='in'||onCourt(inId)>=0)return false;
+  const put=(d,m)=>{d.t=d.t.map(tm=>tm.map(id=>m[id]||id));rekey(d)};
+  const j=S.court.findIndex((d,i)=>i!==ci&&d.st==='prop'&&d.t&&d.t.flat().includes(inId));
+  put(c,{[outId]:inId,[inId]:outId});if(j>=0)put(S.court[j],{[inId]:outId});
+  refresh([]);return true}
+/* Điều cần lưu ý ở trận tự chọn: app không chặn, chỉ nhắc */
+function manualNotes(c){const r=[],nm=t=>t.map(id=>P(id)?P(id).name:''),A=nm(c.t[0]),B=nm(c.t[1]);
+  for(const x of S.rules){const same=(A.includes(x.a)&&A.includes(x.b))||(B.includes(x.a)&&B.includes(x.b)),vs=(A.includes(x.a)&&B.includes(x.b))||(B.includes(x.a)&&A.includes(x.b));
+    if(x.type==='team'?same:vs)r.push(`${x.a} và ${x.b} có điều kiện ${x.type==='team'?'không cùng đội':'không đối đầu'}`)}
+  c.t.flat().map(P).filter(Boolean).forEach(p=>{if(capped(p))r.push(`${p.name} đã đủ ${p.played} trận`);else if(tired(p))r.push(`${p.name} vừa đánh ${p.streak} trận liền`)});
+  return r}
 
 /* ---- Hành động ---- */
 function setSt(id,st){const p=P(id);if(!p||p.st===st)return;const t=Date.now(),oc=onCourt(id);
@@ -498,19 +517,20 @@ const kTxt=()=>S.k===1?'đơn':S.k===2?'đôi':`${S.k} đấu ${S.k}`;
 const linkTxt=()=>location.host+location.pathname;
 let pane=null,pf='all',memOpen=null;
 
-function pitchHTML(c){const me=meP(),pc=`pitch ${SPORTS[S.sport].st} ${S.k>=3?'many':''}`;
-  const team=(t,side)=>`<div class="half ${side}"><div class="team">${t.map(id=>`<span class="pn${me&&me.id===id?' me':''}">${nameOf(id)}</span>`).join('')}</div></div>`;
+function pitchHTML(c,ci){const me=meP(),ed=c.st==='prop'&&isHost(),pc=`pitch ${SPORTS[S.sport].st} ${S.k>=3?'many':''}`;
+  const team=(t,side)=>`<div class="half ${side}"><div class="team">${t.map(id=>{const n=`<span class="pn${me&&me.id===id?' me':''}">${nameOf(id)}</span>`;return ed?`<button class="pb" data-a="pick" data-c="${ci}" data-id="${id}" aria-label="Đổi ${nameOf(id)} lấy người khác">${n}</button>`:n}).join('')}</div></div>`;
   return c.t?`<div class="${pc}">${team(c.t[0],'l')}${team(c.t[1],'r')}</div>`
     :`<div class="${pc}"><div class="half l"></div><div class="half r"></div><p class="em"><span>${esc(c.msg||U()+' trống')}</span></p></div>`}
 function courtCard(c,i,M){const lbl={idle:'Trống',prop:'Trận tiếp theo',play:`Đang đánh · trận ${c.no}`}[c.st];
   let why='';
   if(c.st==='prop'){const r=[];c.t.flat().forEach(id=>{const p=P(id),m=M[id];if(!p)return;if(mustPlay(p))r.push(`${esc(p.name)} đã chờ ${p.sat} trận`);else if(m.def>=.5)r.push(`${esc(p.name)} thiếu ${m.def.toFixed(1)} trận`)});
     if(c.relax)r.unshift('đã nới điều kiện vì hết phương án');
+    if(c.manual){const n=manualNotes(c);r.length=0;r.push('Bạn tự chọn',...n.map(esc));why=`<p class="why${n.length?' warn':''}">${r.join(' · ')}</p>`}else
     if(r.length)why=`<p class="why">${r.slice(0,2).join(' · ')}</p>`}
   const ft=!isHost()?'':c.st==='prop'?`<button class="btn pri" data-a="start" data-c="${i}">${I('play')}Bắt đầu</button><button class="btn" data-a="swap" data-c="${i}" aria-label="Đổi sang đề xuất khác">${I('shuffle')}Đổi</button>`
     :c.st==='play'?`<button class="btn ball" data-a="score" data-c="${i}">${I('flag')}Xong trận · nhập điểm</button><button class="btn ico ${isArmed('cancel'+i)?'armed':''}" data-a="cancel" data-c="${i}" aria-label="Hủy trận" title="Hủy trận">${I('x')}${isArmed('cancel'+i)?'Hủy?':''}</button>`
     :`<button class="btn" data-a="propose" data-c="${i}">${I('shuffle')}Tìm trận</button>`;
-  return `<article class="court st-${c.st}"><header><b>${U()} ${i+1}</b><span class="chip">${lbl}</span>${c.st==='play'?`<span class="clock" title="Thời gian đã đánh">${mins(Date.now()-c.startAt)}′</span>`:''}</header><div class="pw">${pitchHTML(c)}</div>${why}${ft?`<footer>${ft}</footer>`:''}</article>`}
+  return `<article class="court st-${c.st}"><header><b>${U()} ${i+1}</b><span class="chip">${lbl}</span>${c.st==='play'?`<span class="clock" title="Thời gian đã đánh">${mins(Date.now()-c.startAt)}′</span>`:''}</header><div class="pw">${pitchHTML(c,i)}</div>${why}${ft?`<footer>${ft}</footer>`:''}</article>`}
 
 /* Thẻ "lượt của bạn" cho người xem có tên trong danh sách chơi */
 function turnCard(M){const me=meP();if(!me||isHost())return '';
@@ -552,6 +572,7 @@ function vSan(M){
     ...rest.map(p=>`<button class="qc dash" data-a="arrive" data-id="${p.id}" title="Bấm khi ${esc(p.name)} quay lại">${esc(p.name)} <small>đang nghỉ</small></button>`),
     ...full.map(p=>`<span class="qc">${esc(p.name)} <small>đủ ${p.played} trận</small></span>`)];
   return `${top}<div class="courts">${S.court.map((c,i)=>courtCard(c,i,M)).join('')}</div>
+  ${isHost()&&S.court.some(c=>c.st==='prop')?'<p class="why center">Chạm vào tên trên trận sắp tới để đổi người</p>':''}
   ${isHost()?`<div class="addcourt">${S.courts<4?`<button class="btn dashb" data-a="courts" data-d="1">${I('plus')}Thêm ${U().toLowerCase()} ${S.courts+1}</button>`:''}${S.courts>1&&S.court[S.courts-1]&&S.court[S.courts-1].st!=='play'?`<button class="btn ico" data-a="courts" data-d="-1" aria-label="Bỏ ${U().toLowerCase()} ${S.courts}" title="Bỏ ${U().toLowerCase()} ${S.courts}">${I('trash-2')}</button>`:''}</div>`:''}
   <div class="hrow"><h2>Chờ lượt</h2><small>${q.length?'theo thứ tự ưu tiên':''}</small></div>${chips.length?`<div class="q">${chips.join('')}</div>`:'<p class="sub">Không ai phải chờ — mọi người có mặt đều đã có trận.</p>'}`}
 
@@ -665,7 +686,7 @@ function panePlayer(id){const p=P(id);if(!p)return '';const M=metrics(),m=M[p.id
 function paneGuide(){const viewer=room&&!isHost(),ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
   const host=[['Tạo phòng và mời bạn bè',`Bấm nút <b>${room?esc(room):'Phòng chung'}</b> trên cùng → <b>Tạo phòng</b>. Gửi link qua Zalo hoặc cho bạn bè quét mã QR.`],
     ['Ai vào phòng là có tên trong danh sách',`Người vào phòng tự được thêm, đúng Nam/Nữ. Người không mở app thì thêm tay ở tab <b>Người chơi</b>.`],
-    ['App tự xếp trận',`Ở tab <b>Sân</b>: bấm <b>Bắt đầu</b> khi mọi người vào sân, đánh xong bấm <b>Xong trận · nhập điểm</b>. App tự lập trận tiếp theo, ưu tiên người chờ lâu và người ít trận.`],
+    ['App tự xếp trận',`Ở tab <b>Sân</b>: bấm <b>Bắt đầu</b> khi mọi người vào sân, đánh xong bấm <b>Xong trận · nhập điểm</b>. Muốn tự chọn, chạm vào tên trên trận sắp tới để đổi người. App tự lập trận tiếp theo, ưu tiên người chờ lâu và người ít trận.`],
     ['Chia việc điều hành',`Mở bảng phòng, bấm ⋯ cạnh tên một người → <b>Cho quản lý</b> để người đó cùng bắt đầu trận và nhập điểm.`],
     ['Chỉnh luật chơi',`Tab <b>Cài đặt</b>: số ${U().toLowerCase()}, số trận tối đa mỗi người, nghỉ tối đa, thể thức nam/nữ, cặp không ghép cùng đội.`]];
   const mem=[['Vào phòng',`Mở link mời hoặc quét mã QR, nhập tên và chọn Nam/Nữ. Bạn tự có tên trong danh sách chơi.`],
@@ -678,12 +699,25 @@ function paneGuide(){const viewer=room&&!isHost(),ios=/iPhone|iPad|iPod/.test(na
   ${viewer?list('Bạn là người chơi',mem)+list('Người điều hành làm gì',host):list('Người điều hành',host)+list('Người chơi trong phòng',mem)}
   <h3>Mẹo</h3><ul class="facts tips"><li>${ios?'Bấm <b>Chia sẻ → Thêm vào MH chính</b> để mở như app và không bị mất tên đã lưu.':'Trong menu trình duyệt, chọn <b>Thêm vào màn hình chính</b> (hoặc Cài đặt ứng dụng) để mở như app.'}</li><li>Tên của bạn được lưu trên máy này; đổi máy thì nhập lại tên.</li><li>Phòng không ai dùng trong 10 ngày sẽ tự xóa.</li></ul>
   <button class="btn pri wide" data-a="pclose">Đã hiểu</button>`}
+function pickOk(){const c=pane&&S.court[pane.ci];return !!c&&c.st==='prop'&&c.key===pane.key&&c.t.flat().includes(pane.id)&&isHost()}
+function panePick(){const {ci,id}=pane,c=S.court[ci],M=metrics(),b=busy(-1),side=c.t[0].includes(id)?0:1;
+  const free=S.players.filter(p=>p.st==='in'&&!b.has(p.id)).sort((x,y)=>capped(x)-capped(y)||prio(M,y)-prio(M,x));
+  const tag=p=>capped(p)?['full','Đủ trận']:mustPlay(p)?['play','Tới lượt']:tired(p)?['rest','Vừa đánh']:['in',S.startAt?`Chờ ${p.sat} trận`:'Sẵn sàng'];
+  const row=(p,s)=>`<li><button class="prow" data-a="pickdo" data-v="${p.id}"><span class="gp ${p.g}">${p.g==='M'?'Nam':'Nữ'}</span><span class="nm">${esc(p.name)}</span><span class="pc">${p.played} trận</span><span class="stp ${s[0]}">${s[1]}</span></button></li>`;
+  const sec=(t,x)=>x.length?`<h3>${t}</h3><ul class="plist">${x.join('')}</ul>`:'';
+  const others=S.court.flatMap((d,i)=>i!==ci&&d.st==='prop'?d.t.flat().map(P).filter(Boolean).map(p=>row(p,['wait',`${U()} ${i+1}`])):[]);
+  return `<div class="ph"><div><h2 id="pt">Đổi ${nameOf(id)}</h2><p class="mut st1">${U()} ${ci+1} · chọn người vào thay</p></div>${closeBtn}</div>
+  ${sec('Đang chờ',free.map(p=>row(p,tag(p))))||'<p class="mut">Không có ai đang chờ.</p>'}
+  ${sec('Đổi bên với đối thủ',c.t[1-side].map(P).filter(Boolean).map(p=>row(p,['wait','Đối thủ'])))}
+  ${sec(`Đổi với người ở ${U().toLowerCase()} khác`,others)}
+  <p class="mut">Trận tự chọn được giữ nguyên cho tới khi bạn bấm <b>Đổi</b> trên ${U().toLowerCase()} để app xếp lại.</p>`}
 function paneAdv(s){const x=ADV[s];if(!x)return '';return `<div class="ph"><h2 id="pt">${x.t}</h2>${closeBtn}</div>${x.b()}`}
 function renderPane(force){const el=$('#pane');if(!pane){el.hidden=true;el.innerHTML='';return}
   const ae=document.activeElement;if(!force&&!el.hidden&&el.contains(ae)&&ae.matches('input,select,textarea'))return;
+  if(pane.k==='pick'&&!pickOk()){pane=null;el.hidden=true;el.innerHTML='';toast('Trận này vừa thay đổi — chạm lại vào tên để đổi người');return}
   if(pane.k==='player'&&!P(pane.id)){pane=null;el.hidden=true;el.innerHTML='';return}
-  const body=pane.k==='guide'?paneGuide():pane.k==='room'?paneRoom():pane.k==='invite'?paneInvite():pane.k==='player'?panePlayer(pane.id):paneAdv(pane.s);
-  const lbl=pane.k==='guide'?'Hướng dẫn nhanh':pane.k==='room'?(room?'Phòng '+room:'Phòng chung'):pane.k==='invite'?'Mời bạn bè':pane.k==='player'?(P(pane.id)||{}).name:(ADV[pane.s]||{}).t;
+  const body=pane.k==='pick'?panePick():pane.k==='guide'?paneGuide():pane.k==='room'?paneRoom():pane.k==='invite'?paneInvite():pane.k==='player'?panePlayer(pane.id):paneAdv(pane.s);
+  const lbl=pane.k==='pick'?'Đổi '+(P(pane.id)||{}).name:pane.k==='guide'?'Hướng dẫn nhanh':pane.k==='room'?(room?'Phòng '+room:'Phòng chung'):pane.k==='invite'?'Mời bạn bè':pane.k==='player'?(P(pane.id)||{}).name:(ADV[pane.s]||{}).t;
   const keep=el.querySelector('.panel'),top=keep?keep.scrollTop:0;
   el.hidden=false;el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-label="${esc(lbl||'')}" tabindex="-1"><span class="grab" aria-hidden="true"></span>${body}</div>`;
   const np=el.querySelector('.panel');if(np&&keep)np.scrollTop=top;
@@ -721,6 +755,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'pane':openPane({k:d.v,s:d.s,id:d.id});return;
   case 'pclose':closePane();return;
   case 'pl':openPane({k:'player',id:d.id});return;
+  case 'pick':{const c=S.court[+d.c];if(c&&c.st==='prop'&&isHost())openPane({k:'pick',ci:+d.c,id:d.id,key:c.key});return}
   case 'filt':pf=d.v;render();return;
   case 'mem':memOpen=memOpen===d.id?null:d.id;renderPane(true);return;
   case 'share':share();return;
@@ -750,6 +785,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   switch(a){
   case 'start':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='prop'||c.key!==x.key){toast('Đề xuất ở '+U().toLowerCase()+' '+(ci+1)+' vừa đổi ở máy khác — xem lại rồi bấm Bắt đầu');return}startMatch(ci)});
   case 'swap':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='prop'||c.key!==x.key)return;c.skip.push(c.key);propose(ci);if(c.st==='prop')toast('Đã đổi sang phương án tốt kế tiếp')});
+  case 'pickdo':{if(!pane||pane.k!=='pick')return;const {ci:pc,id:out,key}=pane,inn=d.v;closePane();
+    return commit(()=>{const c=S.court[pc];if(!c||c.st!=='prop'||c.key!==key||!replaceIn(pc,out,inn)){toast('Trận này vừa đổi ở máy khác — chạm lại vào tên để đổi người');return}toast(`${P(inn).name} vào thay ${P(out)?P(out).name:''}`)})}
   case 'propose':return commit(()=>{if(!S.court[ci]||S.court[ci].st==='play')return;propose(ci);if(S.court[ci].st!=='prop')toast(S.court[ci].msg)});
   case 'cancel':return commit(()=>{const c=S.court[ci];if(!c||c.st!=='play'||c.no!==x.no)return;if(c.snap)for(const [id,v] of Object.entries(c.snap)){const p=P(id);if(p){p.streak=v[0];p.sat=v[1]}}c.snap=null;c.st='idle';c.t=null;refresh([])});
   case 'arrive':return commit(()=>setSt(x.id,'in'));

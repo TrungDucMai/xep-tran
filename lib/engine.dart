@@ -129,8 +129,9 @@ class CourtState {
   String msg;
   String? key;
   bool relax;
+  bool manual; // người điều hành tự chọn: giữ nguyên khi app lập lại đề xuất
   Map<String, List<int>>? snap; // streak/sat trước khi bắt đầu, để hủy trận
-  CourtState({this.st = 'idle', this.t, List<String>? skip, this.startAt, this.no = 0, this.msg = '', this.key, this.relax = false, this.snap})
+  CourtState({this.st = 'idle', this.t, List<String>? skip, this.startAt, this.no = 0, this.msg = '', this.key, this.relax = false, this.manual = false, this.snap})
       : skip = skip ?? [];
 
   factory CourtState.fromJson(Map<String, dynamic> j) => CourtState(
@@ -142,12 +143,13 @@ class CourtState {
         msg: _s(j['msg']),
         key: j['key'] as String?,
         relax: _b(j['relax']),
+        manual: _b(j['manual']),
         snap: (j['snap'] as Map?)?.map((k, v) => MapEntry(k as String, (v as List).map((e) => (e as num).toInt()).toList())),
       );
 
   Map<String, dynamic> toJson() => {
         'st': st, 't': t, 'skip': skip, 'startAt': startAt, 'no': no, 'msg': msg,
-        'key': key, 'relax': relax, 'snap': snap,
+        'key': key, 'relax': relax, 'manual': manual, 'snap': snap,
       };
 }
 
@@ -565,6 +567,7 @@ class Engine {
     c.st = 'idle';
     c.msg = '';
     c.relax = false;
+    c.manual = false;
     final m = metrics();
     final b = busy(ci);
     final need = 2 * s.k;
@@ -616,12 +619,57 @@ class Engine {
 
   void reproposeAll() {
     for (final c in s.court) {
-      if (c.st == 'prop') {
+      if (c.st == 'prop' && !(c.manual && c.t!.every((tm) => tm.length == s.k))) {
         c.st = 'idle';
         c.t = null;
       }
     }
     refresh([]);
+  }
+
+  /// Tự chọn: đổi [outId] ở sân [ci] lấy [inId] — người đang chờ, đối thủ trong cùng trận,
+  /// hoặc người ở đề xuất của sân khác (hai người đổi chỗ).
+  String? replaceIfCurrent(int ci, String? key, String outId, String inId) {
+    const changed = 'Trận này vừa đổi ở máy khác — chạm lại vào tên để đổi người';
+    if (ci >= s.court.length) return changed;
+    final c = s.court[ci];
+    if (c.st != 'prop' || c.key != key || outId == inId || !c.t!.any((tm) => tm.contains(outId))) return changed;
+    final q = player(inId);
+    if (q == null || q.st != 'in' || onCourt(inId) >= 0) return changed;
+    final j = s.court.indexWhere((d) => !identical(d, c) && d.st == 'prop' && d.t != null && d.t!.any((tm) => tm.contains(inId)));
+    _put(c, {outId: inId, inId: outId});
+    if (j >= 0) _put(s.court[j], {inId: outId});
+    refresh([]);
+    return null;
+  }
+
+  void _put(CourtState d, Map<String, String> change) {
+    d.t = [for (final tm in d.t!) [for (final id in tm) change[id] ?? id]];
+    final sides = [for (final tm in d.t!) ([...tm]..sort()).join('+')]..sort();
+    d.key = sides.join('/');
+    d.manual = true;
+    d.relax = false;
+  }
+
+  /// Điều cần lưu ý ở trận tự chọn: app không chặn, chỉ nhắc.
+  List<String> manualNotes(CourtState c) {
+    final r = <String>[];
+    final a = c.t![0].map((id) => player(id)?.name).toList(), b = c.t![1].map((id) => player(id)?.name).toList();
+    for (final x in s.rules) {
+      final same = (a.contains(x.a) && a.contains(x.b)) || (b.contains(x.a) && b.contains(x.b));
+      final vs = (a.contains(x.a) && b.contains(x.b)) || (b.contains(x.a) && a.contains(x.b));
+      if (x.type == 'team' ? same : vs) r.add('${x.a} và ${x.b} có điều kiện ${x.type == 'team' ? 'không cùng đội' : 'không đối đầu'}');
+    }
+    for (final id in c.t!.expand((tm) => tm)) {
+      final p = player(id);
+      if (p == null) continue;
+      if (capped(p)) {
+        r.add('${p.name} đã đủ ${p.played} trận');
+      } else if (tired(p)) {
+        r.add('${p.name} vừa đánh ${p.streak} trận liền');
+      }
+    }
+    return r;
   }
 
   // Các thao tác kèm điều kiện "vẫn là thứ người dùng đang thấy": khi máy khác vừa lưu trước,
