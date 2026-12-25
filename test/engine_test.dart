@@ -152,7 +152,8 @@ void main() {
       simulate(8, 1, setup: (e) {
         e.setFormat('MM', false);
         e.setFormat('FF', false);
-        e.setFormat('LECH', false);
+        e.setFormat('L3M', false);
+        e.setFormat('L3F', false);
       }, afterStart: (e) {
         final c = e.s.court[0];
         for (final tm in c.t!) {
@@ -160,6 +161,24 @@ void main() {
         }
       });
       expect(ok, isTrue);
+    });
+
+    test('dữ liệu cũ: LECH tắt thì cả hai công tắc 3–1 đều tắt', () {
+      final off = SessionState.fromJson({'fmt': {'MM': true, 'FF': true, 'MX': true, 'LECH': false, 'BAL': true}});
+      expect([off.fmt['L3M'], off.fmt['L3F']], [false, false]);
+      final on = SessionState.fromJson({});
+      expect([on.fmt['L3M'], on.fmt['L3F']], [true, true]);
+    });
+
+    test('chỉ có 3 nữ 1 nam: tắt công tắc vẫn xếp được, có đánh dấu nới điều kiện', () {
+      final e = Engine(SessionState(), clock: () => 1700000000000);
+      e.ensureCourts();
+      e.setFormat('L3F', false);
+      for (final (n, g) in [('A', 'F'), ('B', 'F'), ('C', 'F'), ('D', 'M')]) {
+        e.addPlayer(n, g);
+      }
+      expect(e.s.court[0].st, 'prop');
+      expect(e.s.court[0].relax, isTrue);
     });
 
     test('bóng đá mini 5 đấu 5: đủ 5 người mỗi đội, cân bằng số nữ', () {

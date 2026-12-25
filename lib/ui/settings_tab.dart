@@ -212,7 +212,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ('MM', 'Đôi nam', 'nam + nam gặp nam + nam'),
                 ('FF', 'Đôi nữ', 'nữ + nữ gặp nữ + nữ'),
                 ('MX', 'Đôi hỗn hợp', 'mỗi đội một nam một nữ'),
-                ('LECH', 'Cho phép đội lệch', 'ví dụ nam + nam gặp nam + nữ'),
+                ('L3M', '3 nam 1 nữ', 'nam + nam gặp nam + nữ · chỉ xếp khi khó ghép cân'),
+                ('L3F', '3 nữ 1 nam', 'nữ + nữ gặp nam + nữ · chỉ xếp khi khó ghép cân'),
               ]
             : [('BAL', 'Cân bằng giới tính', 'số nữ hai đội chênh nhau không quá 1')];
 

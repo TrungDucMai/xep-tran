@@ -212,7 +212,7 @@ class SessionState {
     this.sname = 'Pickleball',
     this.by,
     this.pushId,
-  })  : fmt = fmt ?? {'MM': true, 'FF': true, 'MX': true, 'LECH': true, 'BAL': true},
+  })  : fmt = fmt ?? {'MM': true, 'FF': true, 'MX': true, 'L3M': true, 'L3F': true, 'BAL': true},
         players = players ?? [],
         rules = rules ?? [],
         court = court ?? [],
@@ -253,7 +253,9 @@ class SessionState {
   }
 
   factory SessionState.fromJson(Map<String, dynamic> j) {
-    final fmt = <String, bool>{'MM': true, 'FF': true, 'MX': true, 'LECH': true, 'BAL': true};
+    // LECH (cũ, chung) → hai công tắc riêng L3M (3 nam 1 nữ) và L3F (3 nữ 1 nam)
+    final lech = _b((j['fmt'] as Map?)?['LECH'], true);
+    final fmt = <String, bool>{'MM': true, 'FF': true, 'MX': true, 'L3M': lech, 'L3F': lech, 'BAL': true};
     (j['fmt'] as Map? ?? {}).forEach((k, v) => fmt[k as String] = _b(v, true));
     Map<String, int> counts(Object? v) => (v as Map? ?? {}).map((k, x) => MapEntry(k as String, _i0(x)));
     final s = SessionState(
@@ -417,9 +419,12 @@ class Engine {
   String mtype(List<Player> a, List<Player> b) {
     final x = nF(a), y = nF(b);
     if (s.k == 1) return x != y ? 'MX' : (x > 0 ? 'FF' : 'MM');
-    if (x != y) return 'LECH';
-    return x == 0 ? 'MM' : (x == 2 ? 'FF' : 'MX');
+    if (x == y) return x == 0 ? 'MM' : (x == 2 ? 'FF' : 'MX');
+    return x + y == 1 ? 'L3M' : (x + y == 3 ? 'L3F' : 'L22');
   }
+
+  /// Trừ điểm trận 3–1 (dù đang bật) để chỉ dùng khi phương án cân kém hơn hẳn.
+  static const double lopsided = 150;
 
   /// Điểm của một phương án; null = vi phạm điều kiện bắt buộc.
   double? score(List<Player> a, List<Player> b, Map<String, Metric> m, bool strict) {
@@ -445,9 +450,13 @@ class Engine {
       if (tired(p)) sc -= 800.0 * (p.streak - s.maxStreak + 1);
     }
     if (k <= 2) {
-      if (!(s.fmt[mtype(a, b)] ?? true)) {
+      final y = mtype(a, b);
+      // L22 (2 nam gặp 2 nữ) không có công tắc: chỉ dùng khi hết phương án, vì luôn chia được thành đôi hỗn hợp.
+      if (!(s.fmt[y] ?? y != 'L22')) {
         if (strict) return null;
         sc -= 300;
+      } else if (y == 'L3M' || y == 'L3F') {
+        sc -= lopsided;
       }
     } else if (s.fmt['BAL'] ?? true) {
       final d = (nF(a) - nF(b)).abs();
